@@ -30,10 +30,8 @@ interface Category {
 }
 
 interface Product {
-  id: string;
   vendor_id: string;
   category_id: string;
-  status: string;
 }
 
 export default function HomeScreen() {
