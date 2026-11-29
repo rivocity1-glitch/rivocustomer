@@ -115,7 +115,7 @@ export default function ProductScreen() {
     if (data.vendor_id) {
       const { data: relatedData, error: relatedError } = await supabase
         .from('products')
-        .select('id, name, price, image_url, vendor_id')
+        .select('id, name, price, image_url, vendor_id, universal_product_id')
         .eq('vendor_id', data.vendor_id)
         .eq('status', 'active')
         .gt('stock', 0)
@@ -126,7 +126,51 @@ export default function ProductScreen() {
       if (relatedError) {
         console.warn('Related products could not be loaded:', relatedError.message);
       } else {
-        setRelatedProducts(relatedData || []);
+        const relatedRows = relatedData || [];
+        const relatedMasterIds = Array.from(new Set(
+          relatedRows
+            .filter((row: any) => !parseProductImages(row.image_url).length)
+            .map((row: any) => row.universal_product_id)
+            .filter((value: unknown): value is string => typeof value === 'string' && !!value)
+        ));
+        const relatedImages = new Map<string, string[]>();
+        const relatedCanonicalImages = new Map<string, unknown>();
+        if (relatedMasterIds.length > 0) {
+          const [galleryResult, masterResult] = await Promise.all([
+            supabase.from('universal_product_images')
+              .select('universal_product_id,image_url,is_primary,created_at')
+              .in('universal_product_id', relatedMasterIds)
+              .order('is_primary', { ascending: false })
+              .order('created_at', { ascending: true }),
+            supabase.from('universal_products')
+              .select('id,image_url')
+              .in('id', relatedMasterIds)
+          ]);
+          if (galleryResult.error) {
+            console.warn('Related shared images could not be loaded:', galleryResult.error.message);
+          } else {
+            (galleryResult.data || []).forEach((row: any) => {
+              const urls = parseProductImages(row.image_url);
+              const current = relatedImages.get(row.universal_product_id) || [];
+              urls.forEach(url => {
+                if (!current.includes(url) && current.length < 5) current.push(url);
+              });
+              relatedImages.set(row.universal_product_id, current);
+            });
+          }
+          if (masterResult.error) {
+            console.warn('Related canonical images could not be loaded:', masterResult.error.message);
+          } else {
+            (masterResult.data || []).forEach((row: any) => relatedCanonicalImages.set(row.id, row.image_url));
+          }
+        }
+        setRelatedProducts(relatedRows.map((row: any) => {
+          if (parseProductImages(row.image_url).length > 0) return row;
+          const gallery = row.universal_product_id ? relatedImages.get(row.universal_product_id) || [] : [];
+          const canonical = row.universal_product_id ? parseProductImages(relatedCanonicalImages.get(row.universal_product_id)) : [];
+          const fallback = gallery.length ? gallery : canonical;
+          return fallback.length ? { ...row, image_url: JSON.stringify(fallback.slice(0, 5)) } : row;
+        }));
       }
     }
   }
