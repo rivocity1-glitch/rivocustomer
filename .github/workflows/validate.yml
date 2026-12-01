@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integrate/customer-app-useful-changes
+      - integrate/improving-customer-ui
   pull_request:
     branches:
       - main

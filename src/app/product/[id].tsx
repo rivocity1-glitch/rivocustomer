@@ -112,6 +112,7 @@ export default function ProductScreen() {
     setImageIndex(0);
     void loadProductVariants(productId);
 
+    // Load related products with shared catalogue image fallbacks.
     if (data.vendor_id) {
       const { data: relatedData, error: relatedError } = await supabase
         .from('products')
