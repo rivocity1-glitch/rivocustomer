@@ -1898,6 +1898,7 @@ export default function StoreScreen() {
 
     if (!prodRes.error && prodRes.data) {
       setProducts(prodRes.data as Product[]);
+    }
   }
 
   // --- FETCH CUSTOMER ADDRESS ---
