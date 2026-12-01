@@ -1897,42 +1897,7 @@ export default function StoreScreen() {
     }
 
     if (!prodRes.error && prodRes.data) {
-      const productRows = prodRes.data as any[];
-      const universalIds = Array.from(new Set(
-        productRows
-          .filter((item: any) => parseProductImages(item.image_url).length === 0)
-          .map((item: any) => item.universal_product_id)
-          .filter((value: unknown): value is string => typeof value === 'string' && !!value)
-      ));
-
-      const sharedImagesByProduct = new Map<string, string[]>();
-      const universalImageByProduct = new Map<string, unknown>();
-
-      if (universalIds.length > 0) {
-        const [sharedResult, universalResult] = await Promise.all([
-          supabase
-            .from('universal_product_images')
-            .select('universal_product_id, image_url, is_primary, created_at')
-            .in('universal_product_id', universalIds)
-            .order('is_primary', { ascending: false })
-            .order('created_at', { ascending: true }),
-          supabase
-            .from('universal_products')
-            .select('id, image_url')
-            .in('id', universalIds),
-        ]);
-
-        if (sharedResult.error) {
-          console.warn('Shared product images could not be loaded:', sharedResult.error.message);
-        } else {
-          (sharedResult.data || []).forEach((row: any) => {
-            const urls = parseProductImages(row.image_url);
-            const existing = sharedImagesByProduct.get(row.universal_product_id) || [];
-            urls.forEach(url => {
-              if (!existing.includes(url) && existing.length < 5) existing.push(url);
-            });
-            sharedImagesByProduct.set(row.universal_product_id, existing);
-          });
+      setProducts(prodRes.data as Product[]);
         }
 
         if (universalResult.error) {
