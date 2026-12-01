@@ -1898,36 +1898,6 @@ export default function StoreScreen() {
 
     if (!prodRes.error && prodRes.data) {
       setProducts(prodRes.data as Product[]);
-        }
-
-        if (universalResult.error) {
-          console.warn('Universal product image fallbacks could not be loaded:', universalResult.error.message);
-        } else {
-          (universalResult.data || []).forEach((row: any) => {
-            universalImageByProduct.set(row.id, row.image_url);
-          });
-        }
-      }
-
-      const productsWithImageFallback = productRows.map((item: any) => {
-        // Vendor-selected images have priority. Shared images fill only empty galleries.
-        if (parseProductImages(item.image_url).length > 0) return item;
-
-        const sharedUrls = item.universal_product_id
-          ? sharedImagesByProduct.get(item.universal_product_id) || []
-          : [];
-        const canonicalUrls = item.universal_product_id
-          ? parseProductImages(universalImageByProduct.get(item.universal_product_id))
-          : [];
-        const fallbackUrls = sharedUrls.length > 0 ? sharedUrls : canonicalUrls;
-
-        return fallbackUrls.length > 0
-          ? { ...item, image_url: JSON.stringify(fallbackUrls.slice(0, 5)) }
-          : item;
-      });
-
-      setProducts(productsWithImageFallback as Product[]);
-    }
   }
 
   // --- FETCH CUSTOMER ADDRESS ---
