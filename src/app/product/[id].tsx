@@ -48,16 +48,129 @@ export default function ProductScreen() {
 
   async function loadProduct() {
     const productId = Array.isArray(id) ? id[0] : id;
-    const { data, error } = await supabase.from('products').select('*').eq('id', productId);
-    if (!error && data && data.length > 0) {
-      const currentProduct = data[0];
-      setProduct(currentProduct);
-      setImageIndex(0);
-      if (currentProduct.vendor_id) {
-        const { data: relatedData, error: relatedError } = await supabase
-          .from('products').select('*').eq('vendor_id', currentProduct.vendor_id)
-          .eq('status', 'active').neq('id', productId).limit(10);
-        if (!relatedError && relatedData) setRelatedProducts(relatedData);
+    if (!productId) return;
+
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .eq('id', productId)
+      .eq('status', 'active')
+      .gt('stock', 0)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Could not load product:', error);
+      return;
+    }
+    if (!data) {
+      setProduct(null);
+      setRelatedProducts([]);
+      return;
+    }
+
+    let productWithImageFallback = data;
+    if (!parseProductImages(data.image_url).length && data.universal_product_id) {
+      const { data: sharedImages, error: sharedImageError } = await supabase
+        .from('universal_product_images')
+        .select('image_url, is_primary, created_at')
+        .eq('universal_product_id', data.universal_product_id)
+        .order('is_primary', { ascending: false })
+        .order('created_at', { ascending: true });
+
+      if (sharedImageError) {
+        console.warn('Shared product images could not be loaded:', sharedImageError.message);
+      }
+
+      const sharedUrls = (sharedImages || [])
+        .flatMap((row: any) => parseProductImages(row.image_url))
+        .filter((url: string, index: number, all: string[]) => all.indexOf(url) === index)
+        .slice(0, 5);
+
+      let fallbackUrls = sharedUrls;
+      if (!fallbackUrls.length) {
+        const { data: universalProduct, error: universalError } = await supabase
+          .from('universal_products')
+          .select('image_url')
+          .eq('id', data.universal_product_id)
+          .maybeSingle();
+        if (universalError) {
+          console.warn('Universal product image fallback could not be loaded:', universalError.message);
+        } else {
+          fallbackUrls = parseProductImages(universalProduct?.image_url).slice(0, 5);
+        }
+      }
+
+      if (fallbackUrls.length) {
+        productWithImageFallback = {
+          ...data,
+          image_url: JSON.stringify(fallbackUrls),
+        };
+      }
+    }
+
+    setProduct(productWithImageFallback);
+    setImageIndex(0);
+    void loadProductVariants(productId);
+
+    if (data.vendor_id) {
+      const { data: relatedData, error: relatedError } = await supabase
+        .from('products')
+        .select('id, name, price, image_url, vendor_id, universal_product_id')
+        .eq('vendor_id', data.vendor_id)
+        .eq('status', 'active')
+        .gt('stock', 0)
+        .neq('id', productId)
+        .order('name', { ascending: true })
+        .limit(6);
+
+      if (relatedError) {
+        console.warn('Related products could not be loaded:', relatedError.message);
+      } else {
+        const relatedRows = relatedData || [];
+        const relatedMasterIds = Array.from(new Set(
+          relatedRows
+            .filter((row: any) => !parseProductImages(row.image_url).length)
+            .map((row: any) => row.universal_product_id)
+            .filter((value: unknown): value is string => typeof value === 'string' && !!value)
+        ));
+        const relatedImages = new Map<string, string[]>();
+        const relatedCanonicalImages = new Map<string, unknown>();
+        if (relatedMasterIds.length > 0) {
+          const [galleryResult, masterResult] = await Promise.all([
+            supabase.from('universal_product_images')
+              .select('universal_product_id,image_url,is_primary,created_at')
+              .in('universal_product_id', relatedMasterIds)
+              .order('is_primary', { ascending: false })
+              .order('created_at', { ascending: true }),
+            supabase.from('universal_products')
+              .select('id,image_url')
+              .in('id', relatedMasterIds)
+          ]);
+          if (galleryResult.error) {
+            console.warn('Related shared images could not be loaded:', galleryResult.error.message);
+          } else {
+            (galleryResult.data || []).forEach((row: any) => {
+              const urls = parseProductImages(row.image_url);
+              const current = relatedImages.get(row.universal_product_id) || [];
+              urls.forEach(url => {
+                if (!current.includes(url) && current.length < 5) current.push(url);
+              });
+              relatedImages.set(row.universal_product_id, current);
+            });
+          }
+          if (masterResult.error) {
+            console.warn('Related canonical images could not be loaded:', masterResult.error.message);
+          } else {
+            (masterResult.data || []).forEach((row: any) => relatedCanonicalImages.set(row.id, row.image_url));
+          }
+        }
+        setRelatedProducts(relatedRows.map((row: any) => {
+          if (parseProductImages(row.image_url).length > 0) return row;
+          const gallery = row.universal_product_id ? relatedImages.get(row.universal_product_id) || [] : [];
+          const canonical = row.universal_product_id ? parseProductImages(relatedCanonicalImages.get(row.universal_product_id)) : [];
+          const fallback = gallery.length ? gallery : canonical;
+          return fallback.length ? { ...row, image_url: JSON.stringify(fallback.slice(0, 5)) } : row;
+        }));
       }
     }
   }
@@ -141,12 +254,6 @@ export default function ProductScreen() {
   const variantSelectionRequired = variationGroups.length > 0;
   const sellingPrice = Number(selectedVariant?.price ?? product.price ?? 0);
   const actualMrp = Number(selectedVariant?.mrp ?? product.mrp ?? sellingPrice);
-  const cartProduct = {
-    ...product,
-    price: sellingPrice,
-    mrp: actualMrp,
-    ...(selectedVariant ? { variant_id: selectedVariant.id, variant_name: selectedVariant.name } : {})
-  };
   const availableStock = selectedVariant ? Number(selectedVariant.stock || 0) : Number(product.stock || 0);
   const totalSavings = Math.max(0, actualMrp - sellingPrice);
   const daysLeft = product.expiry_date
@@ -160,6 +267,29 @@ export default function ProductScreen() {
   const looseMax = Number(product.loose_max_quantity || 0);
   const looseStep = Number(product.loose_step_quantity || 1);
   const addProductToCart = () => {
+    if (variantSelectionRequired && !selectedVariant) {
+      setQuantityError('Select one option from every variation group.');
+      return;
+    }
+    if (selectedVariant && Number(selectedVariant.stock || 0) <= 0) {
+      setQuantityError('This variant is currently out of stock.');
+      return;
+    }
+    const cartProduct = selectedVariant ? {
+      ...product,
+      image_url: images[0] || product.image_url || null,
+      id: product.id,
+      cart_key: `${product.id}::${selectedVariant.id}`,
+      variant_id: selectedVariant.id,
+      variant_name: selectedVariant.name,
+      name: `${product.name} — ${selectedVariant.name}`,
+      price: Number(selectedVariant.price),
+      mrp: selectedVariant.mrp,
+      stock: Number(selectedVariant.stock || 0)
+    } : {
+      ...product,
+      image_url: images[0] || product.image_url || null
+    };
     if (product.allow_loose_quantity === true) {
       const stepCount = Math.round((looseQuantity - looseMin) / looseStep);
       const alignedQuantity = looseMin + stepCount * looseStep;
