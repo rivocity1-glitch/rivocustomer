@@ -30,10 +30,8 @@ interface Category {
 }
 
 interface Product {
-  id: string;
   vendor_id: string;
   category_id: string;
-  status: string;
 }
 
 export default function HomeScreen() {
@@ -175,7 +173,7 @@ export default function HomeScreen() {
           } else {
             const { data: prodData, error: productError } = await supabase
               .from('products')
-              .select('id, status, vendor_id, category_id')
+              .select('vendor_id, category_id')
               .in('vendor_id', vendorIds)
               .eq('status', 'active')
               .gt('stock', 0);
