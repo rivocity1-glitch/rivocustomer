@@ -108,6 +108,7 @@ export default function ProductScreen() {
       }
     }
 
+    setProduct(productWithImageFallback);
     setImageIndex(0);
     void loadProductVariants(productId);
 
