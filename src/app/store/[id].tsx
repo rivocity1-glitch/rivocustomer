@@ -64,6 +64,7 @@ interface Product {
   price: number;
   mrp?: number | null;
   image_url?: string | null;
+  universal_product_id?: string | null;
   category_id?: string | null;
   status?: string | null;
   stock?: number | null;
@@ -1897,7 +1898,40 @@ export default function StoreScreen() {
     }
 
     if (!prodRes.error && prodRes.data) {
-      setProducts(prodRes.data as Product[]);
+      const vendorProducts = prodRes.data as Product[];
+      const masterIds = Array.from(new Set(
+        vendorProducts
+          .filter(product => !parseProductImages(product.image_url).length)
+          .map(product => product.universal_product_id)
+          .filter((value): value is string => typeof value === 'string' && !!value)
+      ));
+
+      let sharedImageMap = new Map<string, string>();
+      if (masterIds.length > 0) {
+        const { data: masterRows, error: masterError } = await supabase
+          .from('universal_products')
+          .select('id, image_url')
+          .in('id', masterIds);
+
+        if (masterError) {
+          console.warn('Shared catalogue images could not be loaded for store products:', masterError.message);
+        } else {
+          sharedImageMap = new Map(
+            (masterRows || [])
+              .filter((master: any) => parseProductImages(master.image_url).length > 0)
+              .map((master: any) => [master.id, master.image_url as string])
+          );
+        }
+      }
+
+      setProducts(vendorProducts.map(product => {
+        // Keep a vendor image when present; otherwise use the linked shared master image.
+        if (parseProductImages(product.image_url).length > 0) return product;
+        const sharedImage = product.universal_product_id
+          ? sharedImageMap.get(product.universal_product_id)
+          : undefined;
+        return sharedImage ? { ...product, image_url: sharedImage } : product;
+      }));
     }
   }
 
