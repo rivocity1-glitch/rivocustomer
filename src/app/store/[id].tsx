@@ -1919,7 +1919,7 @@ export default function StoreScreen() {
           sharedImageMap = new Map(
             (masterRows || [])
               .filter((master: any) => parseProductImages(master.image_url).length > 0)
-              .map((master: any) => [master.id, master.image_url as string])
+              .map((master: any) => [master.id, master.image_url as string] as [string, string])
           );
         }
       }
