@@ -59,6 +59,7 @@ interface VendorProfile {
 
 interface Product {
   id: string;
+  universal_product_id?: string | null;
   name: string;
   description?: string | null;
   price: number;
@@ -1897,7 +1898,40 @@ export default function StoreScreen() {
     }
 
     if (!prodRes.error && prodRes.data) {
-      setProducts(prodRes.data as Product[]);
+      const vendorProducts = prodRes.data as Product[];
+      const missingMasterIds = Array.from(
+        new Set(
+          vendorProducts
+            .filter(product => !product.image_url?.trim() && product.universal_product_id)
+            .map(product => product.universal_product_id as string)
+        )
+      );
+
+      if (missingMasterIds.length > 0) {
+        const { data: masterProducts, error: masterImageError } = await supabase
+          .from('universal_products')
+          .select('id, image_url')
+          .in('id', missingMasterIds);
+
+        if (!masterImageError && masterProducts) {
+          const sharedImages = new Map(
+            masterProducts
+              .filter(master => master.image_url?.trim())
+              .map(master => [master.id, master.image_url as string])
+          );
+          const productsWithFallbackImages = vendorProducts.map(product => ({
+            ...product,
+            image_url: product.image_url?.trim()
+              ? product.image_url
+              : (product.universal_product_id
+                  ? sharedImages.get(product.universal_product_id) || null
+                  : null),
+          }));
+          setProducts(productsWithFallbackImages);
+          return;
+        }
+      }
+      setProducts(vendorProducts);
     }
   }
 
