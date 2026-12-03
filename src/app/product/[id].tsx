@@ -276,20 +276,26 @@ export default function ProductScreen() {
       setQuantityError('This variant is currently out of stock.');
       return;
     }
+    const packLabel = [
+      product.product_variant,
+      product.pack_size || product.weight,
+      product.packaging_type
+    ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' | ');
     const cartProduct = selectedVariant ? {
       ...product,
       image_url: images[0] || product.image_url || null,
       id: product.id,
       cart_key: `${product.id}::${selectedVariant.id}`,
       variant_id: selectedVariant.id,
-      variant_name: selectedVariant.name,
-      name: `${product.name} — ${selectedVariant.name}`,
+      variant_name: [packLabel, selectedVariant.name].filter(Boolean).join(' | '),
+      name: product.name,
       price: Number(selectedVariant.price),
       mrp: selectedVariant.mrp,
       stock: Number(selectedVariant.stock || 0)
     } : {
       ...product,
-      image_url: images[0] || product.image_url || null
+      image_url: images[0] || product.image_url || null,
+      variant_name: packLabel || null
     };
     if (product.allow_loose_quantity === true) {
       const stepCount = Math.round((looseQuantity - looseMin) / looseStep);
