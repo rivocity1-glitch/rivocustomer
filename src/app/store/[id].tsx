@@ -1288,7 +1288,7 @@ function StaggeredProductCard({
             <Text style={styles.productVariantMeta} numberOfLines={1}>
               {[item.product_variant, item.pack_size || item.weight, item.packaging_type]
                 .filter((value, index, all) => !!value && all.indexOf(value) === index)
-                .join(' · ')}
+                .join(' | ')}
             </Text>
           )}
 
