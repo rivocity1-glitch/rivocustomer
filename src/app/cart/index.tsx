@@ -620,6 +620,11 @@ export default function CartScreen() {
                   >
                     {item.name}
                   </Text>
+                  {!!(item.variant_name || item.quantity_unit) && (
+                    <Text style={{ color: '#64748B', fontSize: 11, marginTop: 2, fontWeight: '600' }}>
+                      {[item.variant_name, item.quantity_unit].filter(Boolean).join(' | ')}
+                    </Text>
+                  )}
 
                   <Text
                     style={
