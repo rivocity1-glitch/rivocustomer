@@ -1897,7 +1897,62 @@ export default function StoreScreen() {
     }
 
     if (!prodRes.error && prodRes.data) {
-      setProducts(prodRes.data as Product[]);
+      const rows = prodRes.data as Product[];
+      const masterIds = Array.from(new Set(
+        rows
+          .filter(row => !parseProductImages(row.image_url).length)
+          .map(row => row.universal_product_id)
+          .filter((value): value is string => typeof value === 'string' && !!value)
+      ));
+
+      const galleryByMaster = new Map<string, string[]>();
+      const canonicalByMaster = new Map<string, string[]>();
+
+      if (masterIds.length) {
+        const [galleryResult, masterResult] = await Promise.all([
+          supabase
+            .from('universal_product_images')
+            .select('universal_product_id, image_url, is_primary, created_at')
+            .in('universal_product_id', masterIds)
+            .order('is_primary', { ascending: false })
+            .order('created_at', { ascending: true }),
+          supabase
+            .from('universal_products')
+            .select('id, image_url')
+            .in('id', masterIds),
+        ]);
+
+        if (galleryResult.error) {
+          console.warn('Shared catalogue gallery images could not be loaded:', galleryResult.error.message);
+        } else {
+          (galleryResult.data || []).forEach((row: any) => {
+            const urls = parseProductImages(row.image_url);
+            const current = galleryByMaster.get(row.universal_product_id) || [];
+            urls.forEach(url => {
+              if (!current.includes(url) && current.length < 5) current.push(url);
+            });
+            galleryByMaster.set(row.universal_product_id, current);
+          });
+        }
+
+        if (masterResult.error) {
+          console.warn('Shared catalogue primary images could not be loaded:', masterResult.error.message);
+        } else {
+          (masterResult.data || []).forEach((row: any) => {
+            canonicalByMaster.set(row.id, parseProductImages(row.image_url));
+          });
+        }
+      }
+
+      const productsWithSharedFallback = rows.map(row => {
+        if (parseProductImages(row.image_url).length || !row.universal_product_id) return row;
+        const gallery = galleryByMaster.get(row.universal_product_id) || [];
+        const canonical = canonicalByMaster.get(row.universal_product_id) || [];
+        const fallback = gallery.length ? gallery : canonical;
+        return fallback.length ? { ...row, image_url: JSON.stringify(fallback.slice(0, 5)) } : row;
+      });
+
+      setProducts(productsWithSharedFallback);
     }
   }
 
