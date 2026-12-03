@@ -70,6 +70,9 @@ interface Product {
   stock?: number | null;
   vendor_id?: string;
   weight?: string | null;
+  pack_size?: string | null;
+  product_variant?: string | null;
+  packaging_type?: string | null;
   gst_rate?: number | null;
   gst_slab?: string | null;
   is_exclusive?: boolean | null;
@@ -1278,13 +1281,19 @@ function StaggeredProductCard({
           }
         >
           <Text
-            style={
-              styles.productName
-            }
+            style={styles.productName}
             numberOfLines={2}
           >
             {item.name}
           </Text>
+
+          {!!(item.product_variant || item.pack_size || item.packaging_type || item.weight) && (
+            <Text style={styles.productVariantMeta} numberOfLines={1}>
+              {[item.product_variant, item.pack_size || item.weight, item.packaging_type]
+                .filter((value, index, all) => !!value && all.indexOf(value) === index)
+                .join(' · ')}
+            </Text>
+          )}
 
           <View
             style={
@@ -1874,7 +1883,7 @@ export default function StoreScreen() {
     const prodPromise =
       supabase
         .from('products')
-        .select('id, name, description, price, mrp, image_url, universal_product_id, category_id, status, stock, vendor_id, weight, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
+        .select('id, name, description, price, mrp, image_url, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
         .eq('vendor_id', vendorId)
         .eq('status', 'active')
         .gt('stock', 0)
@@ -3467,6 +3476,14 @@ const styles =
       color: '#0D0D0D',
       lineHeight: 17,
       minHeight: 34,
+    },
+
+    productVariantMeta: {
+      marginTop: 3,
+      color: '#64748B',
+      fontSize: 11,
+      lineHeight: 15,
+      fontWeight: '600',
     },
 
     priceRow: {
