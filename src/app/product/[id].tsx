@@ -364,7 +364,13 @@ export default function ProductScreen() {
             </View>
             {!!quantityError && <Text style={{ color: '#DC2626', fontSize: 11, marginTop: 8 }}>{quantityError}</Text>}
           </View>}
-          <Text style={styles.quantityMetricLabel}>Pack size / selling unit: {product.weight || "Per item"}</Text>
+          <Text style={styles.quantityMetricLabel}>
+            {[
+              product.product_variant,
+              product.pack_size || product.weight,
+              product.packaging_type
+            ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' · ') || 'Per item'}
+          </Text>
           <View style={styles.pricingLayoutBlock}>
             <View style={styles.priceContainerRow}><Text style={styles.currentPriceLabel}>₹{sellingPrice}</Text><Text style={styles.mrpLabel}>MRP ₹{actualMrp}</Text></View>
             <View style={styles.savingsBoxTag}><Text style={styles.savingsBoxText}>{totalSavings > 0 ? `Save ₹${totalSavings}` : 'Best Price'}</Text></View>
