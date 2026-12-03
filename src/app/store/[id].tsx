@@ -1112,11 +1112,8 @@ function StaggeredProductCard({
       return;
     }
 
-    if (item.allow_loose_quantity === true) {
-      router.push({ pathname: '/product/[id]', params: { id: item.id } } as any);
-      return;
-    }
-
+    // Pack size and packaging are separate purchasable catalogue identities.
+    // Do not force the variation-selector flow for these products.
     if (alreadyInCart) {
       router.push('/cart');
     } else {
