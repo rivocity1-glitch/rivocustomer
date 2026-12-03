@@ -89,6 +89,11 @@ interface CategoryRow {
   icon?: string | null;
 }
 
+interface ProductGroup {
+  key: string;
+  products: Product[];
+}
+
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const CARD_WIDTH = (SCREEN_WIDTH - 40) / 2;
@@ -1016,19 +1021,29 @@ const BannerCarousel =
 // --- PRODUCT CARD COMPONENT ---
 function StaggeredProductCard({
   item,
+  packOptions,
+  cartProductIds,
   index,
   isStoreClosed,
-  alreadyInCart,
   onAddToCart,
 }: {
   item: Product;
+  packOptions: Product[];
+  cartProductIds: string[];
   index: number;
   isStoreClosed: boolean;
-  alreadyInCart: boolean;
   onAddToCart: (
     p: Product
   ) => void;
 }) {
+  const [selectedPackId, setSelectedPackId] = useState(item.id);
+  useEffect(() => {
+    if (!packOptions.some(option => option.id === selectedPackId)) {
+      setSelectedPackId(item.id);
+    }
+  }, [item.id, packOptions, selectedPackId]);
+  const selectedProduct = packOptions.find(option => option.id === selectedPackId) || item;
+  const alreadyInCart = cartProductIds.includes(String(selectedProduct.id));
   const fadeAnim =
     useRef(
       new Animated.Value(0)
@@ -1045,8 +1060,8 @@ function StaggeredProductCard({
     ).current;
 
   const stockVal =
-    item.stock != null
-      ? Number(item.stock)
+    selectedProduct.stock != null
+      ? Number(selectedProduct.stock)
       : 0;
 
   const isOutOfStock =
@@ -1057,15 +1072,15 @@ function StaggeredProductCard({
     stockVal <= 5;
 
   const showMRP =
-    item.mrp &&
-    item.mrp > item.price;
+    selectedProduct.mrp != null &&
+    Number(selectedProduct.mrp) > Number(selectedProduct.price);
 
   const discountPercent =
     showMRP
       ? Math.round(
-          ((item.mrp! -
-            item.price) /
-            item.mrp!) *
+          ((Number(selectedProduct.mrp) -
+            Number(selectedProduct.price)) /
+            Number(selectedProduct.mrp)) *
             100
         )
       : 0;
@@ -1137,7 +1152,15 @@ function StaggeredProductCard({
         ),
       ]).start();
 
-      onAddToCart(item);
+      const selectedPackLabel = [
+        selectedProduct.product_variant,
+        selectedProduct.pack_size || selectedProduct.weight,
+        selectedProduct.packaging_type
+      ].filter((value, index, all) => !!value && all.indexOf(value) === index).join(' | ');
+      onAddToCart({
+        ...selectedProduct,
+        variant_name: selectedPackLabel || null
+      });
     }
   };
 
@@ -1172,7 +1195,7 @@ function StaggeredProductCard({
             pathname:
               '/product/[id]',
             params: {
-              id: item.id,
+              id: selectedProduct.id,
             },
           } as any)
         }
@@ -1182,10 +1205,10 @@ function StaggeredProductCard({
             styles.imageContainer
           }
         >
-          {parseProductImages(item.image_url)[0] ? (
+          {parseProductImages(selectedProduct.image_url)[0] ? (
             <Image
               source={{
-                uri: parseProductImages(item.image_url)[0],
+                uri: parseProductImages(selectedProduct.image_url)[0],
               }}
               style={
                 styles.productImage
@@ -1284,34 +1307,48 @@ function StaggeredProductCard({
             {item.name}
           </Text>
 
-          {!!(item.product_variant || item.pack_size || item.packaging_type || item.weight) && (
+          {!!item.product_variant && (
             <Text style={styles.productVariantMeta} numberOfLines={1}>
-              {[item.product_variant, item.pack_size || item.weight, item.packaging_type]
-                .filter((value, index, all) => !!value && all.indexOf(value) === index)
-                .join(' | ')}
+              {item.product_variant}
             </Text>
           )}
 
-          <View
-            style={
-              styles.priceRow
-            }
-          >
-            <Text
-              style={
-                styles.productPrice
-              }
-            >
-              ₹{item.price}
-            </Text>
+          {packOptions.length > 1 && (
+            <View style={styles.packOptionsRow}>
+              {packOptions.map(option => {
+                const isSelected = option.id === selectedProduct.id;
+                const label = [
+                  option.pack_size || option.weight || 'Pack',
+                  option.packaging_type
+                ].filter(Boolean).join(' ');
+                return (
+                  <Pressable
+                    key={option.id}
+                    onPress={() => setSelectedPackId(option.id)}
+                    style={[styles.packOption, isSelected && styles.packOptionSelected]}
+                  >
+                    <Text style={[styles.packOptionText, isSelected && styles.packOptionTextSelected]} numberOfLines={1}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
+          {(packOptions.length === 1 && !!(selectedProduct.pack_size || selectedProduct.weight || selectedProduct.packaging_type)) && (
+            <Text style={styles.productVariantMeta} numberOfLines={1}>
+              {[selectedProduct.pack_size || selectedProduct.weight, selectedProduct.packaging_type].filter(Boolean).join(' | ')}
+            </Text>
+          )}
+
+          <View style={styles.priceRow}>
+            <Text style={styles.productPrice}>
+              ₹{selectedProduct.price}
+            </Text>
             {showMRP && (
-              <Text
-                style={
-                  styles.productMRP
-                }
-              >
-                ₹{item.mrp}
+              <Text style={styles.productMRP}>
+                ₹{selectedProduct.mrp}
               </Text>
             )}
           </View>
@@ -2133,32 +2170,43 @@ export default function StoreScreen() {
 
   const filteredProducts =
     useMemo(() => {
-      return products.filter(
-        (p) => {
-          const matchesSearch =
-            p.name
-              .toLowerCase()
-              .includes(
-                searchQuery.toLowerCase()
-              );
+      const query = searchQuery.trim().toLowerCase();
+      return products.filter((p) => {
+        const searchable = [
+          p.name,
+          p.brand,
+          p.product_variant,
+          p.pack_size,
+          p.weight,
+          p.packaging_type
+        ].filter(Boolean).join(' ').toLowerCase();
+        const matchesSearch = !query || searchable.includes(query);
+        const matchesCategory = selectedCategory
+          ? p.category_id === selectedCategory
+          : true;
+        return matchesSearch && matchesCategory;
+      });
+    }, [products, searchQuery, selectedCategory]);
 
-          const matchesCategory =
-            selectedCategory
-              ? p.category_id ===
-                selectedCategory
-              : true;
-
-          return (
-            matchesSearch &&
-            matchesCategory
-          );
-        }
-      );
-    }, [
-      products,
-      searchQuery,
-      selectedCategory,
-    ]);
+  const groupedProducts = useMemo<ProductGroup[]>(() => {
+    const groups = new Map<string, Product[]>();
+    filteredProducts.forEach(product => {
+      const identity = [
+        product.name.trim().toLowerCase(),
+        String(product.brand || '').trim().toLowerCase(),
+        String(product.product_variant || '').trim().toLowerCase()
+      ].join('::');
+      const existing = groups.get(identity) || [];
+      existing.push(product);
+      groups.set(identity, existing);
+    });
+    return Array.from(groups.entries()).map(([key, options]) => ({
+      key,
+      products: options.sort((a, b) =>
+        String(a.pack_size || a.weight || '').localeCompare(String(b.pack_size || b.weight || ''), undefined, { numeric: true })
+      )
+    }));
+  }, [filteredProducts]);
 
   const handleCategorySelect =
     (catId: string | null) => {
@@ -2245,9 +2293,9 @@ export default function StoreScreen() {
     >
       <Animated.FlatList
         key="store-grid-2-col"
-        data={filteredProducts}
-        keyExtractor={(item) =>
-          item.id
+        data={groupedProducts}
+        keyExtractor={(group) =>
+          group.key
         }
         numColumns={2}
         initialNumToRender={8}
@@ -2762,33 +2810,16 @@ export default function StoreScreen() {
             </Text>
           </View>
         }
-        renderItem={({
-          item,
-          index,
-        }) => {
-          const alreadyInCart =
-            cartItems.some(
-              (c) =>
-                String(c.id) ===
-                String(item.id)
-            );
-
-          return (
-            <StaggeredProductCard
-              item={item}
-              index={index}
-              isStoreClosed={
-                isStoreClosed
-              }
-              alreadyInCart={
-                alreadyInCart
-              }
-              onAddToCart={
-                handleAddToCart
-              }
-            />
-          );
-        }}
+        renderItem={({ item: group, index }) => (
+          <StaggeredProductCard
+            item={group.products[0]}
+            packOptions={group.products}
+            cartProductIds={cartItems.map(cartItem => String(cartItem.id))}
+            index={index}
+            isStoreClosed={isStoreClosed}
+            onAddToCart={handleAddToCart}
+          />
+        )}
       />
 
       {/* FLOATING CART BAR */}
@@ -3481,6 +3512,38 @@ const styles =
       fontSize: 11,
       lineHeight: 15,
       fontWeight: '600',
+    },
+
+    packOptionsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginTop: 7,
+    },
+
+    packOption: {
+      maxWidth: '100%',
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      backgroundColor: '#FFFFFF',
+    },
+
+    packOptionSelected: {
+      borderColor: '#22CC71',
+      backgroundColor: '#E8FBF0',
+    },
+
+    packOptionText: {
+      color: '#475569',
+      fontSize: 10,
+      fontWeight: '700',
+    },
+
+    packOptionTextSelected: {
+      color: '#166534',
     },
 
     priceRow: {
