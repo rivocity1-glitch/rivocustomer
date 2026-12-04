@@ -913,25 +913,13 @@ export default function CartScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeContainer: {
-    flex: 1,
-    backgroundColor: '#F7F8FA',
-  },
+  safeContainer: { flex: 1, backgroundColor: '#F8FAFC' },
 
   flexContainer: {
     flex: 1,
   },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderColor: '#F1F5F9',
-    backgroundColor: '#FFFFFF',
-    gap: 12,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: 1, borderColor: '#EEF2F4', backgroundColor: '#FFFFFF', gap: 12 },
 
   backButton: {
     width: 36,
@@ -969,23 +957,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
 
-  cartCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#EAEFF3',
-    position: 'relative',
-    overflow: 'hidden',
-    shadowColor: '#0D0D0D',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.01,
-    shadowRadius: 8,
-    elevation: 1,
-  },
+  cartCard: { backgroundColor: '#FFFFFF', borderRadius: 20, marginBottom: 14, borderWidth: 1, borderColor: '#E9EEF1', position: 'relative', overflow: 'hidden', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.025, shadowRadius: 10, elevation: 2 },
 
   swipeLeftBarIndicator: {
     position: 'absolute',
@@ -1106,21 +1078,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  billContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#E8EDF1',
-    shadowColor: '#0D0D0D',
-    shadowOffset: {
-      width: 0,
-      height: 8,
-    },
-    shadowOpacity: 0.02,
-    shadowRadius: 16,
-    elevation: 2,
-  },
+  billContainer: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: '#E8EDF1', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.035, shadowRadius: 14, elevation: 2 },
 
   billHeaderRow: {
     flexDirection: 'row',
@@ -1217,37 +1175,9 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
 
-  stickyFooter: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderColor: '#F1F5F9',
-    shadowColor: '#0D0D0D',
-    shadowOffset: {
-      width: 0,
-      height: -10,
-    },
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
-    elevation: 10,
-  },
+  stickyFooter: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#EEF2F4', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, elevation: 14 },
 
-  checkoutButton: {
-    backgroundColor: '#22CC71',
-    paddingVertical: 16,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#22CC71',
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 4,
-  },
+  checkoutButton: { backgroundColor: '#16A34A', borderRadius: 16, minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#16A34A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 8, elevation: 4 },
 
   checkoutTextContainer: {
     flexDirection: 'row',
