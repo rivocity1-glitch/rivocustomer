@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import {
   addToCart,
+  removeFromCart,
   getCart,
   subscribeCart,
 } from '../../lib/cart';
@@ -1130,7 +1131,7 @@ function StaggeredProductCard({
     // Pack size and packaging are separate purchasable catalogue identities.
     // Do not force the variation-selector flow for these products.
     if (alreadyInCart) {
-      router.push('/cart');
+      removeFromCart(String(selectedProduct.id));
     } else {
       Animated.sequence([
         Animated.timing(
@@ -1230,6 +1231,11 @@ function StaggeredProductCard({
           )}
 
           {item.is_exclusive === true && <View style={[styles.discountBadge, { top: 6, right: 6, left: undefined, backgroundColor: '#0D0D0D' }]}><Text style={styles.discountText}>RIVO EXCLUSIVE</Text></View>}
+          {packOptions.length > 1 && (
+            <View style={styles.variantCountBadge}>
+              <Text style={styles.variantCountText}>{packOptions.length} variants</Text>
+            </View>
+          )}
           {showMRP &&
             discountPercent >
               0 && (
@@ -1313,28 +1319,7 @@ function StaggeredProductCard({
             </Text>
           )}
 
-          {packOptions.length > 1 && (
-            <View style={styles.packOptionsRow}>
-              {packOptions.map(option => {
-                const isSelected = option.id === selectedProduct.id;
-                const label = [
-                  option.pack_size || option.weight || 'Pack',
-                  option.packaging_type
-                ].filter(Boolean).join(' ');
-                return (
-                  <Pressable
-                    key={option.id}
-                    onPress={() => setSelectedPackId(option.id)}
-                    style={[styles.packOption, isSelected && styles.packOptionSelected]}
-                  >
-                    <Text style={[styles.packOptionText, isSelected && styles.packOptionTextSelected]} numberOfLines={1}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+
 
           {(packOptions.length === 1 && !!(selectedProduct.pack_size || selectedProduct.weight || selectedProduct.packaging_type)) && (
             <Text style={styles.productVariantMeta} numberOfLines={1}>
@@ -1398,7 +1383,7 @@ function StaggeredProductCard({
                 : isOutOfStock
                 ? 'OUT OF STOCK'
                 : alreadyInCart
-                ? 'GO TO CART'
+                ? 'REMOVE'
                 : 'ADD'}
             </Text>
           </Pressable>
@@ -3365,6 +3350,24 @@ const styles =
         'center',
     },
 
+    variantCountBadge: {
+      position: 'absolute',
+      right: 8,
+      bottom: 8,
+      backgroundColor: '#FFFFFF',
+      borderRadius: 14,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      elevation: 2,
+    },
+    variantCountText: {
+      color: '#2563EB',
+      fontSize: 10,
+      fontWeight: '800',
+    },
+
     stockBadge: {
       position: 'absolute',
       bottom: 6,
@@ -3501,7 +3504,7 @@ const styles =
     addToCartButton: { backgroundColor: '#16A34A', borderRadius: 12, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
 
     addToCartButtonText: {
-      color: '#22CC71',
+      color: '#FFFFFF',
       fontSize: 12,
       fontWeight: '800',
     },
@@ -3519,13 +3522,13 @@ const styles =
 
     alreadyInCartBtn: {
       backgroundColor:
-        '#22CC71',
+        '#FFF1F2',
       borderColor:
-        '#22CC71',
+        '#FDA4AF',
     },
 
     alreadyInCartBtnText: {
-      color: '#FFFFFF',
+      color: '#E11D48',
     },
 
     // Floating Cart Bar
