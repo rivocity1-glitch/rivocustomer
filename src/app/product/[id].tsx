@@ -21,6 +21,7 @@ export default function ProductScreen() {
   const { id } = useLocalSearchParams();
   const [product, setProduct] = useState<any>(null);
   const [relatedProducts, setRelatedProducts] = useState<any[]>([]);
+  const [packOptions, setPackOptions] = useState<any[]>([]);
   const [isInCart, setIsInCart] = useState<boolean>(false);
   const [imageIndex, setImageIndex] = useState(0);
   const [looseQuantity, setLooseQuantity] = useState<number>(1);
@@ -111,6 +112,31 @@ export default function ProductScreen() {
     setProduct(productWithImageFallback);
     setImageIndex(0);
     void loadProductVariants(productId);
+
+    // Load sibling catalogue entries that represent the same product in different pack sizes.
+    if (data.vendor_id) {
+      const { data: siblingRows, error: siblingError } = await supabase
+        .from('products')
+        .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock')
+        .eq('vendor_id', data.vendor_id)
+        .eq('name', data.name)
+        .eq('status', 'active')
+        .gt('stock', 0);
+      if (siblingError) {
+        console.warn('Pack options could not be loaded:', siblingError.message);
+        setPackOptions([]);
+      } else {
+        const siblings = (siblingRows || []).filter((row: any) =>
+          String(row.brand || '').trim().toLowerCase() === String(data.brand || '').trim().toLowerCase() &&
+          String(row.product_variant || '').trim().toLowerCase() === String(data.product_variant || '').trim().toLowerCase()
+        );
+        setPackOptions(siblings.sort((a: any, b: any) =>
+          String(a.pack_size || a.weight || '').localeCompare(String(b.pack_size || b.weight || ''), undefined, { numeric: true })
+        ));
+      }
+    } else {
+      setPackOptions([]);
+    }
 
     // Load related products with shared catalogue image fallbacks.
     if (data.vendor_id) {
@@ -379,6 +405,39 @@ export default function ProductScreen() {
             <View style={styles.savingsBoxTag}><Text style={styles.savingsBoxText}>{totalSavings > 0 ? `Save ₹${totalSavings}` : 'Best Price'}</Text></View>
           </View>
         </View>
+
+        {packOptions.length > 1 && (
+          <View style={styles.contentDataSectionCard}>
+            <Text style={styles.sectionHeadingText}>Available pack sizes</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 }}>
+              {packOptions.map((option: any) => {
+                const active = String(option.id) === String(product.id);
+                const label = [option.pack_size || option.weight || 'Pack', option.packaging_type]
+                  .filter(Boolean).join(' ');
+                return (
+                  <Pressable
+                    key={option.id}
+                    onPress={() => {
+                      if (!active) router.replace({ pathname: '/product/[id]', params: { id: option.id } } as any);
+                    }}
+                    style={{
+                      minWidth: 92,
+                      paddingHorizontal: 13,
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      borderWidth: 1.5,
+                      borderColor: active ? '#16A34A' : '#E2E8F0',
+                      backgroundColor: active ? '#F0FDF4' : '#FFFFFF',
+                    }}
+                  >
+                    <Text style={{ color: active ? '#166534' : '#334155', fontSize: 12, fontWeight: '800', textAlign: 'center' }}>{label}</Text>
+                    <Text style={{ color: '#0D0D0D', fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 4 }}>₹{Number(option.price).toFixed(2)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {variationGroups.length > 0 && (
           <View style={styles.contentDataSectionCard}>
