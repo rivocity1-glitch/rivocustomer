@@ -2955,12 +2955,12 @@ const styles =
     container: {
       flex: 1,
       backgroundColor:
-        '#FAFAFA',
+        '#F7F8FA',
     },
 
     topSectionContainer: {
       backgroundColor:
-        '#FAFAFA',
+        '#F7F8FA',
       marginBottom: 8,
     },
 
@@ -3119,10 +3119,10 @@ const styles =
     profileCard: {
       backgroundColor:
         '#FFFFFF',
-      borderRadius: 20,
-      marginHorizontal: 16,
-      marginTop: -20,
-      padding: 16,
+      borderRadius: 22,
+      marginHorizontal: 14,
+      marginTop: -22,
+      padding: 18,
       shadowColor: '#000',
       shadowOffset: {
         width: 0,
@@ -3393,7 +3393,7 @@ const styles =
     card: {
       backgroundColor:
         '#FFFFFF',
-      borderRadius: 16,
+      borderRadius: 18,
       marginBottom: 14,
       width: CARD_WIDTH,
       borderWidth: 1,

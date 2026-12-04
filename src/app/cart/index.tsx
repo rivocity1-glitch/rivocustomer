@@ -915,7 +915,7 @@ export default function CartScreen() {
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F8FA',
   },
 
   flexContainer: {
@@ -970,8 +970,8 @@ const styles = StyleSheet.create({
   },
 
   cartCard: {
-    backgroundColor: '#F7F8FA',
-    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: '#EAEFF3',
@@ -1108,10 +1108,10 @@ const styles = StyleSheet.create({
 
   billContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 18,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#EAEFF3',
+    borderColor: '#E8EDF1',
     shadowColor: '#0D0D0D',
     shadowOffset: {
       width: 0,

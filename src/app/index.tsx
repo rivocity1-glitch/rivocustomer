@@ -432,7 +432,7 @@ export default function HomeScreen() {
                     pressed && styles.pressedCard,
                   ]}
                 >
-                  <View style={[styles.storeImageFrame, { width: storeTileSize, height: storeTileSize }]}>
+                  <View style={[styles.storeImageFrame, { width: storeTileSize, height: Math.round(storeTileSize * 0.68) }]}>
                     {vendor.avatar_url ? (
                       <Image
                         source={{ uri: vendor.avatar_url }}
@@ -490,12 +490,12 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F8FA',
   },
   contentContainer: {
-    paddingTop: 52,
+    paddingTop: 48,
     paddingHorizontal: 16,
-    paddingBottom: 132,
+    paddingBottom: 120,
   },
   topHeader: {
     flexDirection: 'row',
@@ -599,11 +599,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 52,
-    marginBottom: 28,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 18,
+    marginBottom: 26,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E7ECF1',
+    borderColor: '#E8EDF1',
     shadowColor: '#0D0D0D',
     shadowOffset: { width: 0, height: 2 },
   },
@@ -696,17 +696,23 @@ const styles = StyleSheet.create({
     rowGap: 16,
   },
   storeCard: {
-    alignItems: 'center',
+    alignItems: 'stretch',
     marginBottom: 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E9EEF1',
+    paddingBottom: 10,
   },
   pressedCard: {
     opacity: 0.88,
     transform: [{ scale: 0.975 }],
   },
   storeImageFrame: {
-    borderRadius: 20,
+    borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: '#22CC71',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DDE7E1',
     shadowColor: '#0D0D0D',
@@ -735,11 +741,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   storeNameText: {
-    marginTop: 8,
+    marginTop: 9,
+    paddingHorizontal: 10,
     fontSize: 13,
     fontWeight: '800',
     color: '#0D0D0D',
-    textAlign: 'center',
+    textAlign: 'left',
     width: '100%',
     lineHeight: 18,
     letterSpacing: 0.1,
