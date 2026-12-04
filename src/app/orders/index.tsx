@@ -424,21 +424,9 @@ export default function OrdersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  headerContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 8,
-  },
-  headerTitle: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: '#0D0D0D',
-    letterSpacing: -0.6,
-  },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  headerContainer: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#EEF2F4' },
+  headerTitle: { fontSize: 27, fontWeight: '900', color: '#0D0D0D', letterSpacing: -0.8 },
   headerSubtitle: {
     fontSize: 13,
     color: '#64748B',
@@ -446,12 +434,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
+    paddingHorizontal: 16,
+    paddingBottom: 48,
   },
-  section: {
-    marginTop: 24,
-  },
+  section: { marginTop: 22 },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -502,19 +488,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 16,
   },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    shadowColor: '#0D0D0D',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.02,
-    shadowRadius: 12,
-    elevation: 2,
-  },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 17, marginBottom: 14, borderWidth: 1, borderColor: '#E8EDF1', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.03, shadowRadius: 12, elevation: 2 },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -543,17 +517,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
-  matrixRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#F7F8FA',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#EAEFF3',
-  },
+  matrixRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', borderRadius: 15, padding: 13, marginBottom: 14, borderWidth: 1, borderColor: '#EEF2F4' },
   matrixLabel: {
     color: '#64748B',
     fontSize: 10,
@@ -601,12 +565,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  trackOrderButton: {
-    backgroundColor: '#22CC71',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
+  trackOrderButton: { backgroundColor: '#16A34A', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 12 },
   trackOrderButtonText: {
     color: '#FFFFFF',
     fontWeight: '800',

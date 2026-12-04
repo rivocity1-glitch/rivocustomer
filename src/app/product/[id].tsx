@@ -21,6 +21,7 @@ export default function ProductScreen() {
   const { id } = useLocalSearchParams();
   const [product, setProduct] = useState<any>(null);
   const [relatedProducts, setRelatedProducts] = useState<any[]>([]);
+  const [packOptions, setPackOptions] = useState<any[]>([]);
   const [isInCart, setIsInCart] = useState<boolean>(false);
   const [imageIndex, setImageIndex] = useState(0);
   const [looseQuantity, setLooseQuantity] = useState<number>(1);
@@ -111,6 +112,31 @@ export default function ProductScreen() {
     setProduct(productWithImageFallback);
     setImageIndex(0);
     void loadProductVariants(productId);
+
+    // Load sibling catalogue entries that represent the same product in different pack sizes.
+    if (data.vendor_id) {
+      const { data: siblingRows, error: siblingError } = await supabase
+        .from('products')
+        .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock')
+        .eq('vendor_id', data.vendor_id)
+        .eq('name', data.name)
+        .eq('status', 'active')
+        .gt('stock', 0);
+      if (siblingError) {
+        console.warn('Pack options could not be loaded:', siblingError.message);
+        setPackOptions([]);
+      } else {
+        const siblings = (siblingRows || []).filter((row: any) =>
+          String(row.brand || '').trim().toLowerCase() === String(data.brand || '').trim().toLowerCase() &&
+          String(row.product_variant || '').trim().toLowerCase() === String(data.product_variant || '').trim().toLowerCase()
+        );
+        setPackOptions(siblings.sort((a: any, b: any) =>
+          String(a.pack_size || a.weight || '').localeCompare(String(b.pack_size || b.weight || ''), undefined, { numeric: true })
+        ));
+      }
+    } else {
+      setPackOptions([]);
+    }
 
     // Load related products with shared catalogue image fallbacks.
     if (data.vendor_id) {
@@ -276,18 +302,13 @@ export default function ProductScreen() {
       setQuantityError('This variant is currently out of stock.');
       return;
     }
-    const packLabel = [
-      product.product_variant,
-      product.pack_size || product.weight,
-      product.packaging_type
-    ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' | ');
     const cartProduct = selectedVariant ? {
       ...product,
       image_url: images[0] || product.image_url || null,
       id: product.id,
       cart_key: `${product.id}::${selectedVariant.id}`,
       variant_id: selectedVariant.id,
-      variant_name: [packLabel, selectedVariant.name].filter(Boolean).join(' | '),
+      variant_name: selectedVariant.name,
       name: product.name,
       price: Number(selectedVariant.price),
       mrp: selectedVariant.mrp,
@@ -295,7 +316,7 @@ export default function ProductScreen() {
     } : {
       ...product,
       image_url: images[0] || product.image_url || null,
-      variant_name: packLabel || null
+      variant_name: null
     };
     if (product.allow_loose_quantity === true) {
       const stepCount = Math.round((looseQuantity - looseMin) / looseStep);
@@ -370,22 +391,57 @@ export default function ProductScreen() {
             </View>
             {!!quantityError && <Text style={{ color: '#DC2626', fontSize: 11, marginTop: 8 }}>{quantityError}</Text>}
           </View>}
-          <Text style={styles.quantityMetricLabel}>
-            {[
-              product.product_variant,
-              product.pack_size || product.weight,
-              product.packaging_type
-            ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' | ') || 'Per item'}
-          </Text>
+          {variationGroups.length > 0 ? (
+            <Text style={styles.quantityMetricLabel}>
+              {availableVariants.filter((variant: any) => Number(variant.stock || 0) > 0).length} options available
+            </Text>
+          ) : (
+            <Text style={styles.quantityMetricLabel}>
+              {[product.pack_size || product.weight, product.product_variant].filter(Boolean).join(' · ') || 'Per item'}
+            </Text>
+          )}
           <View style={styles.pricingLayoutBlock}>
             <View style={styles.priceContainerRow}><Text style={styles.currentPriceLabel}>₹{sellingPrice}</Text><Text style={styles.mrpLabel}>MRP ₹{actualMrp}</Text></View>
             <View style={styles.savingsBoxTag}><Text style={styles.savingsBoxText}>{totalSavings > 0 ? `Save ₹${totalSavings}` : 'Best Price'}</Text></View>
           </View>
         </View>
 
+        {packOptions.length > 1 && (
+          <View style={styles.contentDataSectionCard}>
+            <Text style={styles.sectionHeadingText}>Available pack sizes</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 }}>
+              {packOptions.map((option: any) => {
+                const active = String(option.id) === String(product.id);
+                const label = [option.pack_size || option.weight || 'Pack', option.packaging_type]
+                  .filter(Boolean).join(' ');
+                return (
+                  <Pressable
+                    key={option.id}
+                    onPress={() => {
+                      if (!active) router.replace({ pathname: '/product/[id]', params: { id: option.id } } as any);
+                    }}
+                    style={{
+                      minWidth: 92,
+                      paddingHorizontal: 13,
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      borderWidth: 1.5,
+                      borderColor: active ? '#16A34A' : '#E2E8F0',
+                      backgroundColor: active ? '#F0FDF4' : '#FFFFFF',
+                    }}
+                  >
+                    <Text style={{ color: active ? '#166534' : '#334155', fontSize: 12, fontWeight: '800', textAlign: 'center' }}>{label}</Text>
+                    <Text style={{ color: '#0D0D0D', fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 4 }}>₹{Number(option.price).toFixed(2)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
         {variationGroups.length > 0 && (
           <View style={styles.contentDataSectionCard}>
-            <Text style={styles.sectionHeadingText}>Choose options</Text>
+            <Text style={styles.sectionHeadingText}>{variationGroups.length === 1 && /pack|volume|quantity|packaging/i.test(String(variationGroups[0].label)) ? "Choose pack size" : "Choose options"}</Text>
             {variantsLoading ? <ActivityIndicator color="#22CC71" /> : variationGroups.map((group: any) => (
               <View key={group.id} style={{ marginTop: 12 }}>
                 <Text style={{ color: '#0D0D0D', fontWeight: '800', marginBottom: 8 }}>{group.label}</Text>
@@ -403,7 +459,7 @@ export default function ProductScreen() {
               </View>
             ))}
             {selectedVariant && <View style={{ marginTop: 14, padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10 }}>
-              <Text style={{ color: '#166534', fontWeight: '800' }}>{selectedVariant.name}</Text>
+              <Text style={{ color: '#166534', fontWeight: '800' }}>Selected: {selectedVariant.name}</Text>
               <Text style={{ color: '#166534', marginTop: 4 }}>₹{Number(selectedVariant.price).toFixed(2)} · {Number(selectedVariant.stock || 0) > 0 ? `${selectedVariant.stock} available` : 'Out of stock'}</Text>
             </View>}
           </View>
@@ -425,16 +481,16 @@ export default function ProductScreen() {
         {relatedProducts.length > 0 && <View style={styles.relatedProductsWrapper}><Text style={styles.sectionHeadingText}>More from this store</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.relatedScrollContent}>{relatedProducts.map(item => <Pressable key={item.id} onPress={() => router.push(`/product/${item.id}`)} style={styles.placeholderRelatedCard}><View style={styles.placeholderMiniImage}>{parseProductImages(item.image_url)[0] ? <Image source={{ uri: parseProductImages(item.image_url)[0] }} style={styles.relatedProductMiniImage} resizeMode="contain" /> : <Text style={styles.placeholderBoxIcon}>📦</Text>}</View><Text style={styles.placeholderCardTitle} numberOfLines={1}>{item.name}</Text><Text style={styles.placeholderCardPrice}>₹{item.price}</Text></Pressable>)}</ScrollView></View>}
       </ScrollView>
 
-      <View style={styles.stickyActionFooterBar}><View style={styles.footerPricingDisplayArea}><Text style={styles.footerTotalPriceText}>₹{sellingPrice}</Text><Text style={styles.footerMutedSubtitle}>Inclusive of standard retail taxes</Text></View><Pressable disabled={availableStock === 0 || (variantSelectionRequired && !selectedVariant)} onPress={addProductToCart} style={[styles.primaryActionButton, product.stock === 0 ? styles.disabledStateButton : styles.activeStateButton]}><Text style={styles.primaryActionButtonTextLabel}>{product.stock === 0 ? 'Out Of Stock' : isInCart ? 'View Cart' : product.allow_loose_quantity === true ? 'Add selected quantity' : 'Add To Cart'}</Text></Pressable></View>
+      <View style={styles.stickyActionFooterBar}><View style={styles.footerPricingDisplayArea}><Text style={styles.footerTotalPriceText}>₹{sellingPrice}</Text><Text style={styles.footerMutedSubtitle}>Inclusive of standard retail taxes</Text></View><Pressable disabled={availableStock === 0 || (variantSelectionRequired && !selectedVariant)} onPress={addProductToCart} style={[styles.primaryActionButton, availableStock === 0 || (variantSelectionRequired && !selectedVariant) ? styles.disabledStateButton : styles.activeStateButton]}><Text style={styles.primaryActionButtonTextLabel}>{availableStock === 0 ? 'Out Of Stock' : isInCart ? 'View Cart' : product.allow_loose_quantity === true ? 'Add selected quantity' : 'Add To Cart'}</Text></Pressable></View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' }, loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }, loadingText: { marginTop: 12, color: '#64748B', fontWeight: '600', fontSize: 14 }, scrollContent: { paddingBottom: 130 },
-  navHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 54, paddingBottom: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderColor: '#F1F5F9', gap: 14 }, backIconButton: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#F7F8FA', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EAEFF3' }, backIconText: { fontSize: 18, fontWeight: '700', color: '#0D0D0D' }, navTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: '#0D0D0D', letterSpacing: -0.3 },
-  imageContainer: { width: '100%', height: 300, backgroundColor: '#F7F8FA', alignItems: 'center', justifyContent: 'center', position: 'relative', borderBottomWidth: 1, borderColor: '#F1F5F9' }, imageGalleryScroll: { width: '100%', height: '100%' }, imageSlide: { width: windowWidth, height: 300, alignItems: 'center', justifyContent: 'center' }, productImage: { width: '85%', height: '85%' }, imageDotsRow: { position: 'absolute', bottom: 12, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }, imageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#CBD5E1' }, imageDotActive: { width: 18, backgroundColor: '#22CC71' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' }, loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }, loadingText: { marginTop: 12, color: '#64748B', fontWeight: '600', fontSize: 14 }, scrollContent: { paddingBottom: 130 },
+  navHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 48, paddingBottom: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderColor: '#EEF2F4', gap: 14 }, backIconButton: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#F7F8FA', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EAEFF3' }, backIconText: { fontSize: 18, fontWeight: '700', color: '#0D0D0D' }, navTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: '#0D0D0D', letterSpacing: -0.3 },
+  imageContainer: { width: '100%', height: 310, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', position: 'relative', borderBottomWidth: 1, borderColor: '#EEF2F4' }, imageGalleryScroll: { width: '100%', height: '100%' }, imageSlide: { width: windowWidth, height: 300, alignItems: 'center', justifyContent: 'center' }, productImage: { width: '85%', height: '85%' }, imageDotsRow: { position: 'absolute', bottom: 12, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }, imageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#CBD5E1' }, imageDotActive: { width: 18, backgroundColor: '#22CC71' },
   fallbackGraphic: { width: 120, height: 120, borderRadius: 40, backgroundColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' }, fallbackLetter: { fontSize: 48, fontWeight: '900', color: '#64748B' },
-  metaMainCard: { backgroundColor: '#FFFFFF', padding: 20, borderBottomWidth: 8, borderColor: '#F7F8FA' }, badgeLineRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }, stockStatusBadgeContainer: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }, stockStatusBadgeText: { fontSize: 12, fontWeight: '800' }, deliverySpeedBadge: { backgroundColor: '#22CC7110', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }, deliverySpeedText: { fontSize: 11, fontWeight: '900', color: '#22CC71', letterSpacing: 0.2 }, productTitleText: { fontSize: 22, fontWeight: '900', color: '#0D0D0D', lineHeight: 28, letterSpacing: -0.5 }, quantityMetricLabel: { fontSize: 14, color: '#64748B', marginTop: 4, fontWeight: '500' }, pricingLayoutBlock: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, backgroundColor: '#F7F8FA', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#EAEFF3' }, priceContainerRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 }, currentPriceLabel: { fontSize: 24, fontWeight: '900', color: '#0D0D0D' }, mrpLabel: { fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through', fontWeight: '600' }, savingsBoxTag: { backgroundColor: '#22CC71', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }, savingsBoxText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  expiryAlertCard: { backgroundColor: '#FFFFFF', paddingHorizontal: 20, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 8, borderColor: '#F7F8FA' }, expiryLeftBlock: { flexDirection: 'row', alignItems: 'center', gap: 12 }, expiryCalendarIcon: { fontSize: 22 }, expiryTitleLabel: { fontSize: 13, fontWeight: '800', color: '#0D0D0D' }, expiryDetailText: { fontSize: 12, color: '#64748B', marginTop: 1, fontWeight: '500' }, daysCounterBadge: { backgroundColor: '#F9731610', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }, daysCounterText: { fontSize: 11, fontWeight: '700', color: '#F97316' }, contentDataSectionCard: { backgroundColor: '#FFFFFF', padding: 20, borderBottomWidth: 8, borderColor: '#F7F8FA' }, sectionHeadingText: { fontSize: 16, fontWeight: '900', color: '#0D0D0D', letterSpacing: -0.2, marginBottom: 12 }, bodyDescriptionParagraph: { fontSize: 14, color: '#475569', lineHeight: 22, fontWeight: '500' }, infoGridRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }, infoGridLabel: { fontSize: 13, color: '#64748B', fontWeight: '500' }, infoGridValue: { fontSize: 13, color: '#0D0D0D', fontWeight: '700' }, infoGridValueFallback: { fontSize: 12, color: '#94A3B8', fontWeight: '500', maxWidth: '60%', textAlign: 'right' }, infoGridSeparator: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 10 }, relatedProductsWrapper: { backgroundColor: '#FFFFFF', paddingTop: 20, paddingBottom: 40 }, relatedScrollContent: { paddingHorizontal: 20, gap: 12, marginTop: 4 }, placeholderRelatedCard: { width: 160, backgroundColor: '#F7F8FA', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#EAEFF3' }, placeholderMiniImage: { width: '100%', height: 90, borderRadius: 10, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }, relatedProductMiniImage: { width: '90%', height: '90%' }, placeholderBoxIcon: { fontSize: 20 }, placeholderCardTitle: { fontSize: 12, fontWeight: '700', color: '#0D0D0D' }, placeholderCardPrice: { fontSize: 13, fontWeight: '900', color: '#22CC71', marginTop: 4 }, stickyActionFooterBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#F1F5F9', paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', elevation: 15 }, footerPricingDisplayArea: { flexDirection: 'column' }, footerTotalPriceText: { fontSize: 22, fontWeight: '900', color: '#0D0D0D' }, footerMutedSubtitle: { fontSize: 11, color: '#94A3B8', fontWeight: '500', marginTop: 2 }, primaryActionButton: { paddingVertical: 14, paddingHorizontal: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', minWidth: 160 }, activeStateButton: { backgroundColor: '#22CC71' }, disabledStateButton: { backgroundColor: '#94A3B8' }, primaryActionButtonTextLabel: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 }
+  metaMainCard: { backgroundColor: '#FFFFFF', padding: 20, borderBottomWidth: 8, borderColor: '#F8FAFC' }, badgeLineRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }, stockStatusBadgeContainer: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }, stockStatusBadgeText: { fontSize: 12, fontWeight: '800' }, deliverySpeedBadge: { backgroundColor: '#22CC7110', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }, deliverySpeedText: { fontSize: 11, fontWeight: '900', color: '#22CC71', letterSpacing: 0.2 }, productTitleText: { fontSize: 22, fontWeight: '900', color: '#0D0D0D', lineHeight: 28, letterSpacing: -0.5 }, quantityMetricLabel: { fontSize: 14, color: '#64748B', marginTop: 4, fontWeight: '500' }, pricingLayoutBlock: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, backgroundColor: '#F8FAFC', padding: 15, borderRadius: 18, borderWidth: 1, borderColor: '#E8EDF1' }, priceContainerRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 }, currentPriceLabel: { fontSize: 24, fontWeight: '900', color: '#0D0D0D' }, mrpLabel: { fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through', fontWeight: '600' }, savingsBoxTag: { backgroundColor: '#22CC71', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }, savingsBoxText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  expiryAlertCard: { backgroundColor: '#FFFFFF', paddingHorizontal: 20, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 8, borderColor: '#F7F8FA' }, expiryLeftBlock: { flexDirection: 'row', alignItems: 'center', gap: 12 }, expiryCalendarIcon: { fontSize: 22 }, expiryTitleLabel: { fontSize: 13, fontWeight: '800', color: '#0D0D0D' }, expiryDetailText: { fontSize: 12, color: '#64748B', marginTop: 1, fontWeight: '500' }, daysCounterBadge: { backgroundColor: '#F9731610', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }, daysCounterText: { fontSize: 11, fontWeight: '700', color: '#F97316' }, contentDataSectionCard: { backgroundColor: '#FFFFFF', padding: 20, borderBottomWidth: 8, borderColor: '#F7F8FA' }, sectionHeadingText: { fontSize: 16, fontWeight: '900', color: '#0D0D0D', letterSpacing: -0.2, marginBottom: 12 }, bodyDescriptionParagraph: { fontSize: 14, color: '#475569', lineHeight: 22, fontWeight: '500' }, infoGridRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }, infoGridLabel: { fontSize: 13, color: '#64748B', fontWeight: '500' }, infoGridValue: { fontSize: 13, color: '#0D0D0D', fontWeight: '700' }, infoGridValueFallback: { fontSize: 12, color: '#94A3B8', fontWeight: '500', maxWidth: '60%', textAlign: 'right' }, infoGridSeparator: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 10 }, relatedProductsWrapper: { backgroundColor: '#FFFFFF', paddingTop: 20, paddingBottom: 40 }, relatedScrollContent: { paddingHorizontal: 20, gap: 12, marginTop: 4 }, placeholderRelatedCard: { width: 160, backgroundColor: '#F7F8FA', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#EAEFF3' }, placeholderMiniImage: { width: '100%', height: 90, borderRadius: 10, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }, relatedProductMiniImage: { width: '90%', height: '90%' }, placeholderBoxIcon: { fontSize: 20 }, placeholderCardTitle: { fontSize: 12, fontWeight: '700', color: '#0D0D0D' }, placeholderCardPrice: { fontSize: 13, fontWeight: '900', color: '#22CC71', marginTop: 4 }, stickyActionFooterBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#EEF2F4', paddingHorizontal: 18, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', elevation: 14 }, footerPricingDisplayArea: { flexDirection: 'column' }, footerTotalPriceText: { fontSize: 22, fontWeight: '900', color: '#0D0D0D' }, footerMutedSubtitle: { fontSize: 11, color: '#94A3B8', fontWeight: '500', marginTop: 2 }, primaryActionButton: { paddingVertical: 14, paddingHorizontal: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', minWidth: 160 }, activeStateButton: { backgroundColor: '#16A34A' }, disabledStateButton: { backgroundColor: '#94A3B8' }, primaryActionButtonTextLabel: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 }
 });

@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import {
   addToCart,
+  removeFromCart,
   getCart,
   subscribeCart,
 } from '../../lib/cart';
@@ -1130,7 +1131,7 @@ function StaggeredProductCard({
     // Pack size and packaging are separate purchasable catalogue identities.
     // Do not force the variation-selector flow for these products.
     if (alreadyInCart) {
-      router.push('/cart');
+      removeFromCart(String(selectedProduct.id));
     } else {
       Animated.sequence([
         Animated.timing(
@@ -1230,6 +1231,11 @@ function StaggeredProductCard({
           )}
 
           {item.is_exclusive === true && <View style={[styles.discountBadge, { top: 6, right: 6, left: undefined, backgroundColor: '#0D0D0D' }]}><Text style={styles.discountText}>RIVO EXCLUSIVE</Text></View>}
+          {packOptions.length > 1 && (
+            <View style={styles.variantCountBadge}>
+              <Text style={styles.variantCountText}>{packOptions.length} variants</Text>
+            </View>
+          )}
           {showMRP &&
             discountPercent >
               0 && (
@@ -1313,28 +1319,7 @@ function StaggeredProductCard({
             </Text>
           )}
 
-          {packOptions.length > 1 && (
-            <View style={styles.packOptionsRow}>
-              {packOptions.map(option => {
-                const isSelected = option.id === selectedProduct.id;
-                const label = [
-                  option.pack_size || option.weight || 'Pack',
-                  option.packaging_type
-                ].filter(Boolean).join(' ');
-                return (
-                  <Pressable
-                    key={option.id}
-                    onPress={() => setSelectedPackId(option.id)}
-                    style={[styles.packOption, isSelected && styles.packOptionSelected]}
-                  >
-                    <Text style={[styles.packOptionText, isSelected && styles.packOptionTextSelected]} numberOfLines={1}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+
 
           {(packOptions.length === 1 && !!(selectedProduct.pack_size || selectedProduct.weight || selectedProduct.packaging_type)) && (
             <Text style={styles.productVariantMeta} numberOfLines={1}>
@@ -1398,7 +1383,7 @@ function StaggeredProductCard({
                 : isOutOfStock
                 ? 'OUT OF STOCK'
                 : alreadyInCart
-                ? 'GO TO CART'
+                ? 'REMOVE'
                 : 'ADD'}
             </Text>
           </Pressable>
@@ -2952,15 +2937,11 @@ export default function StoreScreen() {
 // --- STYLES ---
 const styles =
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor:
-        '#FAFAFA',
-    },
+    container: { flex: 1, backgroundColor: '#F8FAFC' },
 
     topSectionContainer: {
       backgroundColor:
-        '#FAFAFA',
+        '#F7F8FA',
       marginBottom: 8,
     },
 
@@ -3116,25 +3097,7 @@ const styles =
     },
 
     // Profile Glass Card
-    profileCard: {
-      backgroundColor:
-        '#FFFFFF',
-      borderRadius: 20,
-      marginHorizontal: 16,
-      marginTop: -20,
-      padding: 16,
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 4,
-      },
-      shadowOpacity: 0.06,
-      shadowRadius: 12,
-      elevation: 4,
-      borderWidth: 1,
-      borderColor:
-        '#F1F5F9',
-    },
+    profileCard: { backgroundColor: '#FFFFFF', borderRadius: 24, marginHorizontal: 14, marginTop: -24, padding: 18, shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.055, shadowRadius: 14, elevation: 4, borderWidth: 1, borderColor: '#EEF2F4' },
 
     cardHeaderRow: {
       flexDirection: 'row',
@@ -3307,26 +3270,7 @@ const styles =
       marginBottom: 6,
     },
 
-    searchInner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor:
-        '#FFFFFF',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor:
-        '#E2E8F0',
-      paddingHorizontal: 12,
-      height: 44,
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 1,
-      },
-      shadowOpacity: 0.03,
-      shadowRadius: 4,
-      elevation: 1,
-    },
+    searchInner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E7ECEF', paddingHorizontal: 14, height: 48, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.035, shadowRadius: 6, elevation: 1 },
 
     searchInput: {
       flex: 1,
@@ -3343,12 +3287,7 @@ const styles =
       gap: 8,
     },
 
-    chip: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 20,
-      borderWidth: 1,
-    },
+    chip: { paddingHorizontal: 15, paddingVertical: 9, borderRadius: 16, borderWidth: 1 },
 
     chipSelected: {
       backgroundColor:
@@ -3390,41 +3329,13 @@ const styles =
       paddingHorizontal: 16,
     },
 
-    card: {
-      backgroundColor:
-        '#FFFFFF',
-      borderRadius: 16,
-      marginBottom: 14,
-      width: CARD_WIDTH,
-      borderWidth: 1,
-      borderColor:
-        '#F1F5F9',
-      justifyContent:
-        'space-between',
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 2,
-      },
-      shadowOpacity: 0.03,
-      shadowRadius: 6,
-      elevation: 2,
-      overflow: 'hidden',
-    },
+    card: { backgroundColor: '#FFFFFF', borderRadius: 20, marginBottom: 14, width: CARD_WIDTH, borderWidth: 1, borderColor: '#E9EEF1', justifyContent: 'space-between', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.035, shadowRadius: 10, elevation: 2 },
 
     cardInnerPressable: {
       width: '100%',
     },
 
-    imageContainer: {
-      width: '100%',
-      // Give the grid image a concrete height so Android can lay it out
-      // reliably inside a FlatList card before the image request completes.
-      height: CARD_WIDTH / 1.15,
-      backgroundColor: '#F8FAFC',
-      position: 'relative',
-      overflow: 'hidden',
-    },
+    imageContainer: { height: 142, backgroundColor: '#FFFFFF', borderTopLeftRadius: 19, borderTopRightRadius: 19, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
 
     productImage: {
       width: '100%',
@@ -3437,6 +3348,24 @@ const styles =
       alignItems: 'center',
       justifyContent:
         'center',
+    },
+
+    variantCountBadge: {
+      position: 'absolute',
+      right: 8,
+      bottom: 8,
+      backgroundColor: '#FFFFFF',
+      borderRadius: 14,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      elevation: 2,
+    },
+    variantCountText: {
+      color: '#2563EB',
+      fontSize: 10,
+      fontWeight: '800',
     },
 
     stockBadge: {
@@ -3572,22 +3501,10 @@ const styles =
       paddingBottom: 10,
     },
 
-    addToCartButton: {
-      backgroundColor:
-        '#FFFFFF',
-      borderWidth: 1.5,
-      borderColor:
-        '#22CC71',
-      paddingVertical: 7,
-      alignItems: 'center',
-      justifyContent:
-        'center',
-      width: '100%',
-      borderRadius: 10,
-    },
+    addToCartButton: { backgroundColor: '#16A34A', borderRadius: 12, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
 
     addToCartButtonText: {
-      color: '#22CC71',
+      color: '#FFFFFF',
       fontSize: 12,
       fontWeight: '800',
     },
@@ -3605,13 +3522,13 @@ const styles =
 
     alreadyInCartBtn: {
       backgroundColor:
-        '#22CC71',
+        '#FFF1F2',
       borderColor:
-        '#22CC71',
+        '#FDA4AF',
     },
 
     alreadyInCartBtnText: {
-      color: '#FFFFFF',
+      color: '#E11D48',
     },
 
     // Floating Cart Bar
@@ -3630,18 +3547,7 @@ const styles =
       elevation: 8,
     },
 
-    floatingCartButton: {
-      backgroundColor:
-        '#22CC71',
-      borderRadius: 16,
-      paddingVertical: 10,
-      paddingHorizontal: 16,
-      flexDirection: 'row',
-      justifyContent:
-        'space-between',
-      alignItems: 'center',
-      height: 54,
-    },
+    floatingCartButton: { backgroundColor: '#16A34A', borderRadius: 18, minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, shadowColor: '#16A34A', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 6 },
 
     floatingCartDisabled: {
       backgroundColor:

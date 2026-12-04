@@ -5,6 +5,7 @@ on:
     branches:
       - integrate/customer-app-useful-changes
       - integrate/improving-customer-ui
+      - Ui-Ux
   pull_request:
     branches:
       - main
