@@ -276,18 +276,13 @@ export default function ProductScreen() {
       setQuantityError('This variant is currently out of stock.');
       return;
     }
-    const packLabel = [
-      product.product_variant,
-      product.pack_size || product.weight,
-      product.packaging_type
-    ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' | ');
     const cartProduct = selectedVariant ? {
       ...product,
       image_url: images[0] || product.image_url || null,
       id: product.id,
       cart_key: `${product.id}::${selectedVariant.id}`,
       variant_id: selectedVariant.id,
-      variant_name: [packLabel, selectedVariant.name].filter(Boolean).join(' | '),
+      variant_name: selectedVariant.name,
       name: product.name,
       price: Number(selectedVariant.price),
       mrp: selectedVariant.mrp,
@@ -295,7 +290,7 @@ export default function ProductScreen() {
     } : {
       ...product,
       image_url: images[0] || product.image_url || null,
-      variant_name: packLabel || null
+      variant_name: null
     };
     if (product.allow_loose_quantity === true) {
       const stepCount = Math.round((looseQuantity - looseMin) / looseStep);
@@ -370,13 +365,15 @@ export default function ProductScreen() {
             </View>
             {!!quantityError && <Text style={{ color: '#DC2626', fontSize: 11, marginTop: 8 }}>{quantityError}</Text>}
           </View>}
-          <Text style={styles.quantityMetricLabel}>
-            {[
-              product.product_variant,
-              product.pack_size || product.weight,
-              product.packaging_type
-            ].filter((value: unknown, index: number, all: unknown[]) => !!value && all.indexOf(value) === index).join(' | ') || 'Per item'}
-          </Text>
+          {variationGroups.length > 0 ? (
+            <Text style={styles.quantityMetricLabel}>
+              {availableVariants.filter((variant: any) => Number(variant.stock || 0) > 0).length} options available
+            </Text>
+          ) : (
+            <Text style={styles.quantityMetricLabel}>
+              {[product.pack_size || product.weight, product.product_variant].filter(Boolean).join(' · ') || 'Per item'}
+            </Text>
+          )}
           <View style={styles.pricingLayoutBlock}>
             <View style={styles.priceContainerRow}><Text style={styles.currentPriceLabel}>₹{sellingPrice}</Text><Text style={styles.mrpLabel}>MRP ₹{actualMrp}</Text></View>
             <View style={styles.savingsBoxTag}><Text style={styles.savingsBoxText}>{totalSavings > 0 ? `Save ₹${totalSavings}` : 'Best Price'}</Text></View>
@@ -385,7 +382,7 @@ export default function ProductScreen() {
 
         {variationGroups.length > 0 && (
           <View style={styles.contentDataSectionCard}>
-            <Text style={styles.sectionHeadingText}>Choose options</Text>
+            <Text style={styles.sectionHeadingText}>{variationGroups.length === 1 && /pack|volume|quantity|packaging/i.test(String(variationGroups[0].label)) ? "Choose pack size" : "Choose options"}</Text>
             {variantsLoading ? <ActivityIndicator color="#22CC71" /> : variationGroups.map((group: any) => (
               <View key={group.id} style={{ marginTop: 12 }}>
                 <Text style={{ color: '#0D0D0D', fontWeight: '800', marginBottom: 8 }}>{group.label}</Text>
@@ -403,7 +400,7 @@ export default function ProductScreen() {
               </View>
             ))}
             {selectedVariant && <View style={{ marginTop: 14, padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10 }}>
-              <Text style={{ color: '#166534', fontWeight: '800' }}>{selectedVariant.name}</Text>
+              <Text style={{ color: '#166534', fontWeight: '800' }}>Selected: {selectedVariant.name}</Text>
               <Text style={{ color: '#166534', marginTop: 4 }}>₹{Number(selectedVariant.price).toFixed(2)} · {Number(selectedVariant.stock || 0) > 0 ? `${selectedVariant.stock} available` : 'Out of stock'}</Text>
             </View>}
           </View>
@@ -425,7 +422,7 @@ export default function ProductScreen() {
         {relatedProducts.length > 0 && <View style={styles.relatedProductsWrapper}><Text style={styles.sectionHeadingText}>More from this store</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.relatedScrollContent}>{relatedProducts.map(item => <Pressable key={item.id} onPress={() => router.push(`/product/${item.id}`)} style={styles.placeholderRelatedCard}><View style={styles.placeholderMiniImage}>{parseProductImages(item.image_url)[0] ? <Image source={{ uri: parseProductImages(item.image_url)[0] }} style={styles.relatedProductMiniImage} resizeMode="contain" /> : <Text style={styles.placeholderBoxIcon}>📦</Text>}</View><Text style={styles.placeholderCardTitle} numberOfLines={1}>{item.name}</Text><Text style={styles.placeholderCardPrice}>₹{item.price}</Text></Pressable>)}</ScrollView></View>}
       </ScrollView>
 
-      <View style={styles.stickyActionFooterBar}><View style={styles.footerPricingDisplayArea}><Text style={styles.footerTotalPriceText}>₹{sellingPrice}</Text><Text style={styles.footerMutedSubtitle}>Inclusive of standard retail taxes</Text></View><Pressable disabled={availableStock === 0 || (variantSelectionRequired && !selectedVariant)} onPress={addProductToCart} style={[styles.primaryActionButton, product.stock === 0 ? styles.disabledStateButton : styles.activeStateButton]}><Text style={styles.primaryActionButtonTextLabel}>{product.stock === 0 ? 'Out Of Stock' : isInCart ? 'View Cart' : product.allow_loose_quantity === true ? 'Add selected quantity' : 'Add To Cart'}</Text></Pressable></View>
+      <View style={styles.stickyActionFooterBar}><View style={styles.footerPricingDisplayArea}><Text style={styles.footerTotalPriceText}>₹{sellingPrice}</Text><Text style={styles.footerMutedSubtitle}>Inclusive of standard retail taxes</Text></View><Pressable disabled={availableStock === 0 || (variantSelectionRequired && !selectedVariant)} onPress={addProductToCart} style={[styles.primaryActionButton, availableStock === 0 || (variantSelectionRequired && !selectedVariant) ? styles.disabledStateButton : styles.activeStateButton]}><Text style={styles.primaryActionButtonTextLabel}>{availableStock === 0 ? 'Out Of Stock' : isInCart ? 'View Cart' : product.allow_loose_quantity === true ? 'Add selected quantity' : 'Add To Cart'}</Text></Pressable></View>
     </View>
   );
 }
