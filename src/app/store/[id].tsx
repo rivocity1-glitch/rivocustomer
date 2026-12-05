@@ -1215,6 +1215,8 @@ function StaggeredProductCard({
                 styles.productImage
               }
               resizeMode="cover"
+              onError={(event) => console.warn('Customer store product image failed to load:', selectedProduct.name, parseProductImages(selectedProduct.image_url)[0], event.nativeEvent.error)}
+              onLoad={() => console.log('Customer store product image loaded:', selectedProduct.name)}
             />
           ) : (
             <View
