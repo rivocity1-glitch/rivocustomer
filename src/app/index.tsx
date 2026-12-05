@@ -117,18 +117,19 @@ export default function HomeScreen() {
             data: { user },
           } = await supabase.auth.getUser();
 
-          if (!user) {
-            if (isMounted) setLoading(false);
-            return;
-          }
+          // Store discovery is public and must not depend on a customer profile
+          // being present. A missing/expired customer session must not hide stores.
+          const profilePromise = user
+            ? supabase
+                .from('customers')
+                .select('customer_name')
+                .eq('auth_user_id', user.id)
+                .maybeSingle()
+            : Promise.resolve({ data: null, error: null });
 
-          // Independent home data requests run together to reduce screen wait time.
+          // Keep public store discovery independent from customer-only profile data.
           const [profileResult, categoryResult, vendorResult, unreadCountResult] = await Promise.all([
-            supabase
-              .from('customers')
-              .select('customer_name')
-              .eq('auth_user_id', user.id)
-              .maybeSingle(),
+            profilePromise,
             supabase
               .from('product_categories')
               .select('id, name'),
@@ -151,6 +152,11 @@ export default function HomeScreen() {
             map[cat.id] = cat.name;
           });
           setCategoryMap(map);
+
+          if (vendorResult.error) {
+            console.error('Customer store discovery failed:', vendorResult.error.message);
+            setVendors([]);
+          }
 
           const vendorData = vendorResult.data || [];
           const parsedVendors = vendorData.map((v: any) => ({
