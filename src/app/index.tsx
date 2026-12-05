@@ -155,9 +155,7 @@ export default function HomeScreen() {
           const vendorData = vendorResult.data || [];
           const parsedVendors = vendorData.map((v: any) => ({
             ...v,
-            avatar_url: Array.isArray(v.vendor_profiles)
-              ? v.vendor_profiles[0]?.avatar_url || null
-              : v.vendor_profiles?.avatar_url || null,
+            avatar_url: v.avatar_url || null,
           }));
           setVendors(parsedVendors);
           setUnreadCount(unreadCountResult);
