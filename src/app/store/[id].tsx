@@ -1925,36 +1925,68 @@ export default function StoreScreen() {
       const missingMasterIds = Array.from(
         new Set(
           vendorProducts
-            .filter(product => !product.image_url?.trim() && product.universal_product_id)
+            .filter(product => !parseProductImages(product.image_url).length && product.universal_product_id)
             .map(product => product.universal_product_id as string)
         )
       );
 
-      if (missingMasterIds.length > 0) {
-        const { data: masterProducts, error: masterImageError } = await supabase
-          .from('universal_products')
-          .select('id, image_url')
-          .in('id', missingMasterIds);
+      // Match the Vendor Portal image-resolution order:
+      // vendor-owned image -> shared catalogue gallery -> canonical master image.
+      const sharedImages = new Map<string, string>();
+      const canonicalImages = new Map<string, string>();
 
-        if (!masterImageError && masterProducts) {
-          const sharedImages = new Map(
-            masterProducts
-              .filter(master => master.image_url?.trim())
-              .map(master => [master.id, master.image_url as string])
-          );
-          const productsWithFallbackImages = vendorProducts.map(product => ({
-            ...product,
-            image_url: product.image_url?.trim()
-              ? product.image_url
-              : (product.universal_product_id
-                  ? sharedImages.get(product.universal_product_id) || null
-                  : null),
-          }));
-          setProducts(productsWithFallbackImages);
-          return;
+      if (missingMasterIds.length > 0) {
+        const [galleryResult, masterResult] = await Promise.all([
+          supabase
+            .from('universal_product_images')
+            .select('universal_product_id, image_url, is_primary, created_at')
+            .in('universal_product_id', missingMasterIds)
+            .order('is_primary', { ascending: false })
+            .order('created_at', { ascending: true }),
+          supabase
+            .from('universal_products')
+            .select('id, image_url')
+            .in('id', missingMasterIds),
+        ]);
+
+        if (galleryResult.error) {
+          console.warn('Shared catalogue product images could not be loaded:', galleryResult.error.message);
+        } else {
+          (galleryResult.data || []).forEach((imageRow: any) => {
+            const firstImage = parseProductImages(imageRow.image_url)[0];
+            if (firstImage && !sharedImages.has(imageRow.universal_product_id)) {
+              sharedImages.set(imageRow.universal_product_id, firstImage);
+            }
+          });
+        }
+
+        if (masterResult.error) {
+          console.warn('Canonical product images could not be loaded:', masterResult.error.message);
+        } else {
+          (masterResult.data || []).forEach((master: any) => {
+            const firstImage = parseProductImages(master.image_url)[0];
+            if (firstImage) canonicalImages.set(master.id, firstImage);
+          });
         }
       }
-      setProducts(vendorProducts);
+
+      const productsWithFallbackImages = vendorProducts.map(product => {
+        const masterId = product.universal_product_id;
+        const vendorImage = parseProductImages(product.image_url)[0];
+        const fallbackImage = masterId
+          ? sharedImages.get(masterId) || canonicalImages.get(masterId) || null
+          : null;
+
+        return {
+          ...product,
+          image_url: vendorImage || fallbackImage,
+        };
+      });
+
+      setProducts(productsWithFallbackImages);
+    } else if (prodRes.error) {
+      console.warn('Store products could not be loaded:', prodRes.error.message);
+      setProducts([]);
     }
   }
 
