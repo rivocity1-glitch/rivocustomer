@@ -352,7 +352,7 @@ export default function ProductScreen() {
               >
                 {images.map((imageUrl, index) => (
                   <View key={`${imageUrl}-${index}`} style={[styles.imageSlide, { width: windowWidth }]}>
-                    <Image source={{ uri: imageUrl }} style={styles.productImage} resizeMode="contain" />
+                    <Image source={{ uri: imageUrl }} style={styles.productImage} resizeMode="contain" onError={(event) => console.warn('Customer product detail image failed to load:', product.name, imageUrl, event.nativeEvent.error)} onLoad={() => console.log('Customer product detail image loaded:', product.name)} />
                   </View>
                 ))}
               </ScrollView>
