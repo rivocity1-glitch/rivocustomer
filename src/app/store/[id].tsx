@@ -1787,18 +1787,10 @@ export default function StoreScreen() {
   // --- FETCH VENDOR + BANNERS ---
   async function fetchVendorAndBanners() {
     const vendorPromise =
-      supabase
-        .from(
-          'vendor_profiles'
-        )
-        .select(
-          '*, vendors(shop_name)'
-        )
-        .eq(
-          'vendor_id',
-          vendorId
-        )
-        .maybeSingle();
+      supabase.rpc(
+        'get_customer_store_profile',
+        { p_vendor_id: vendorId }
+      ).maybeSingle();
 
     const bannersPromise =
       supabase
@@ -1839,8 +1831,11 @@ export default function StoreScreen() {
       !vendorRes.error &&
       vendorRes.data
     ) {
-      loadedProfile =
-        vendorRes.data as unknown as VendorProfile;
+      const profileRow = vendorRes.data as any;
+      loadedProfile = {
+        ...profileRow,
+        vendors: { shop_name: profileRow.shop_name },
+      } as VendorProfile;
 
       setVendorProfile(
         loadedProfile
