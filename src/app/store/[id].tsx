@@ -1026,6 +1026,7 @@ function StaggeredProductCard({
   cartProductIds,
   index,
   isStoreClosed,
+  isStoreOutOfRange,
   onAddToCart,
 }: {
   item: Product;
@@ -1033,6 +1034,7 @@ function StaggeredProductCard({
   cartProductIds: string[];
   index: number;
   isStoreClosed: boolean;
+  isStoreOutOfRange: boolean;
   onAddToCart: (
     p: Product
   ) => void;
@@ -1123,7 +1125,8 @@ function StaggeredProductCard({
   const handleAddPress = () => {
     if (
       isOutOfStock ||
-      isStoreClosed
+      isStoreClosed ||
+      isStoreOutOfRange
     ) {
       return;
     }
@@ -1382,7 +1385,9 @@ function StaggeredProductCard({
             >
               {isStoreClosed
                 ? 'STORE CLOSED'
-                : isOutOfStock
+                : isStoreOutOfRange
+                  ? 'OUT OF RANGE'
+                  : isOutOfStock
                 ? 'OUT OF STOCK'
                 : alreadyInCart
                 ? 'REMOVE'
@@ -2084,40 +2089,36 @@ export default function StoreScreen() {
     }
   }
 
-  const distanceText =
-    useMemo(() => {
-      if (
-        customerCoords?.latitude !=
-          null &&
-        customerCoords?.longitude !=
-          null &&
-        vendorProfile?.latitude !=
-          null &&
-        vendorProfile?.longitude !=
-          null
-      ) {
-        const dist =
-          calculateDistance(
-            customerCoords.latitude,
-            customerCoords.longitude,
-            Number(
-              vendorProfile.latitude
-            ),
-            Number(
-              vendorProfile.longitude
-            )
-          );
+  const [globalMaxDeliveryRadius, setGlobalMaxDeliveryRadius] = useState(3);
+  useEffect(() => {
+    let active = true;
+    async function loadGlobalRadius() {
+      const { data, error } = await supabase.from('platform_config').select('config_value').eq('config_key', 'maxDeliveryRadius').maybeSingle();
+      if (!active || error) return;
+      const parsed = typeof data?.config_value === 'string'
+        ? (() => { try { return JSON.parse(data.config_value as string); } catch { return {}; } })()
+        : (data?.config_value || {});
+      const radius = Number((parsed as any).maxDeliveryRadius);
+      if (Number.isFinite(radius) && radius > 0) setGlobalMaxDeliveryRadius(radius);
+    }
+    loadGlobalRadius();
+    return () => { active = false; };
+  }, []);
 
-        return `${dist.toFixed(
-          1
-        )} km`;
-      }
+  const distanceKm = useMemo(() => {
+    if (customerCoords?.latitude == null || customerCoords?.longitude == null ||
+        vendorProfile?.latitude == null || vendorProfile?.longitude == null) return null;
+    return calculateDistance(customerCoords.latitude, customerCoords.longitude, Number(vendorProfile.latitude), Number(vendorProfile.longitude));
+  }, [customerCoords, vendorProfile?.latitude, vendorProfile?.longitude]);
 
-      return null;
-    }, [
-      customerCoords,
-      vendorProfile,
-    ]);
+  const effectiveDeliveryRadiusKm = useMemo(() => {
+    const radius = Number(vendorProfile?.delivery_radius_km);
+    const vendorLimit = Number.isFinite(radius) && radius > 0 ? radius : globalMaxDeliveryRadius;
+    return Math.min(globalMaxDeliveryRadius, vendorLimit);
+  }, [vendorProfile?.delivery_radius_km, globalMaxDeliveryRadius]);
+
+  const isOutOfDeliveryRange = distanceKm != null && distanceKm > effectiveDeliveryRadiusKm;
+  const distanceText = distanceKm != null ? `${distanceKm.toFixed(1)} km` : null;
 
   const hoursDisplay =
     useMemo(() => {
@@ -2292,9 +2293,10 @@ export default function StoreScreen() {
   const handleAddToCart =
     useCallback(
       (product: Product) => {
+        if (isOutOfDeliveryRange) return;
         addToCart(product);
       },
-      []
+      [isOutOfDeliveryRange]
     );
 
   if (loading) {
@@ -2499,6 +2501,15 @@ export default function StoreScreen() {
                     Orders are
                     currently
                     unavailable.
+                  </Text>
+                </View>
+              )}
+
+              {isOutOfDeliveryRange && (
+                <View style={styles.closedWarningBanner}>
+                  <Ionicons name="location-outline" size={15} color="#DC2626" />
+                  <Text style={styles.closedWarningText}>
+                    Out of delivery range. This store is {distanceKm?.toFixed(1)} km away; delivery is available within {effectiveDeliveryRadiusKm} km. You can still browse products.
                   </Text>
                 </View>
               )}
@@ -2831,6 +2842,7 @@ export default function StoreScreen() {
             cartProductIds={cartItems.map(cartItem => String(cartItem.id))}
             index={index}
             isStoreClosed={isStoreClosed}
+            isStoreOutOfRange={isOutOfDeliveryRange}
             onAddToCart={handleAddToCart}
           />
         )}
@@ -2858,7 +2870,7 @@ export default function StoreScreen() {
           <Pressable
             onPress={() => {
               if (
-                !isStoreClosed
+                !isStoreClosed && !isOutOfDeliveryRange
               ) {
                 router.push(
                   '/cart'
@@ -2866,11 +2878,11 @@ export default function StoreScreen() {
               }
             }}
             disabled={
-              isStoreClosed
+              isStoreClosed || isOutOfDeliveryRange
             }
             style={({ pressed }) => [
               styles.floatingCartButton,
-              isStoreClosed &&
+              (isStoreClosed || isOutOfDeliveryRange) &&
                 styles.floatingCartDisabled,
               pressed && {
                 opacity: 0.92,
@@ -2930,7 +2942,9 @@ export default function StoreScreen() {
                 >
                   {isStoreClosed
                     ? 'Closed for ordering'
-                    : 'View cart & checkout'}
+                    : isOutOfDeliveryRange
+                      ? 'Outside delivery area'
+                      : 'View cart & checkout'}
                 </Text>
               </View>
             </View>
@@ -2947,7 +2961,9 @@ export default function StoreScreen() {
               >
                 {isStoreClosed
                   ? 'Closed'
-                  : 'View Cart'}
+                  : isOutOfDeliveryRange
+                    ? 'Out of range'
+                    : 'View Cart'}
               </Text>
 
               <Ionicons
