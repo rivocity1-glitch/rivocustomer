@@ -132,10 +132,7 @@ export default function HomeScreen() {
             supabase
               .from('product_categories')
               .select('id, name'),
-            supabase
-              .from('vendors')
-              .select('id, shop_name, status, vendor_profiles(avatar_url)')
-              .eq('status', 'approved'),
+            supabase.rpc('get_customer_stores'),
             getUnreadCustomerNotificationCount(),
           ]);
 
