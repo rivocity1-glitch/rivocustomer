@@ -22,6 +22,24 @@ interface Vendor {
   shop_name: string;
   avatar_url?: string | null;
   status: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  delivery_radius_km?: number | null;
+}
+
+function parseSettingsValue(value: unknown): Record<string, unknown> {
+  if (typeof value === 'string') {
+    try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}; }
+    catch { return {}; }
+  }
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (value: number) => value * Math.PI / 180;
+  const dLat = toRad(lat2-lat1);
+  const dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 
 interface Category {
@@ -46,6 +64,8 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [customerCoords, setCustomerCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [globalMaxDeliveryRadius, setGlobalMaxDeliveryRadius] = useState(3);
 
   // Animation values
   const searchScale = useMemo(() => new Animated.Value(1), []);
@@ -117,26 +137,47 @@ export default function HomeScreen() {
             data: { user },
           } = await supabase.auth.getUser();
 
-          // Store discovery is public and must not depend on a customer session.
-          // A missing/expired session must not prevent the home screen showing stores.
+          // Store discovery is public and must not depend on a customer profile
+          // being present. A missing/expired customer session must not hide stores.
           const profilePromise = user
-            ? supabase
-                .from('customers')
-                .select('customer_name')
-                .eq('auth_user_id', user.id)
-                .maybeSingle()
+            ? supabase.from('customers').select('customer_name').eq('auth_user_id', user.id).maybeSingle()
             : Promise.resolve({ data: null, error: null });
+          const customerOwnerPromise = user
+            ? supabase.from('customers').select('id').eq('auth_user_id', user.id).maybeSingle()
+            : Promise.resolve({ data: null, error: null });
+          const globalRadiusPromise = supabase
+            .from('platform_config')
+            .select('config_value')
+            .eq('config_key', 'maxDeliveryRadius')
+            .maybeSingle();
 
-          const [profileResult, categoryResult, vendorResult, unreadCountResult] = await Promise.all([
+          // Keep public store discovery independent from customer-only profile data.
+          const [profileResult, categoryResult, vendorResult, unreadCountResult, customerOwnerResult, globalRadiusResult] = await Promise.all([
             profilePromise,
-            supabase
-              .from('product_categories')
-              .select('id, name'),
+            supabase.from('product_categories').select('id, name'),
             supabase.rpc('get_customer_stores'),
             getUnreadCustomerNotificationCount(),
+            customerOwnerPromise,
+            globalRadiusPromise,
           ]);
 
+          if (customerOwnerResult.data?.id) {
+            const { data: defaultAddress } = await supabase
+              .from('customer_addresses')
+              .select('latitude, longitude')
+              .eq('customer_id', customerOwnerResult.data.id)
+              .eq('is_default', true)
+              .maybeSingle();
+            if (defaultAddress?.latitude != null && defaultAddress?.longitude != null) {
+              setCustomerCoords({ latitude: Number(defaultAddress.latitude), longitude: Number(defaultAddress.longitude) });
+            } else setCustomerCoords(null);
+          } else setCustomerCoords(null);
+
           if (!isMounted) return;
+
+          const globalSettings = parseSettingsValue(globalRadiusResult.data?.config_value);
+          const configuredRadius = Number(globalSettings.maxDeliveryRadius);
+          setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
 
           if (profileResult.error) {
             console.warn('Customer name could not be loaded:', profileResult.error.message);
@@ -153,13 +194,17 @@ export default function HomeScreen() {
           setCategoryMap(map);
 
           if (vendorResult.error) {
-            console.error('Public store discovery failed:', vendorResult.error.message);
+            console.error('Customer store discovery failed:', vendorResult.error.message);
+            setVendors([]);
           }
 
           const vendorData = vendorResult.data || [];
           const parsedVendors = vendorData.map((v: any) => ({
             ...v,
             avatar_url: v.avatar_url || null,
+            latitude: v.latitude != null ? Number(v.latitude) : null,
+            longitude: v.longitude != null ? Number(v.longitude) : null,
+            delivery_radius_km: v.delivery_radius_km != null ? Number(v.delivery_radius_km) : null,
           }));
           setVendors(parsedVendors);
           setUnreadCount(unreadCountResult);
@@ -222,6 +267,16 @@ export default function HomeScreen() {
       return matchesSearch && hasMatchingProduct;
     });
   }, [vendors, searchQuery, selectedCategory, products, categoryMap]);
+
+  const getVendorDeliveryStatus = (vendor: Vendor) => {
+    if (!customerCoords || vendor.latitude == null || vendor.longitude == null) {
+      return { distanceKm: null as number | null, isOutOfRange: false };
+    }
+    const distanceKm = calculateDistanceKm(customerCoords.latitude, customerCoords.longitude, vendor.latitude, vendor.longitude);
+    const vendorRadius = vendor.delivery_radius_km != null && vendor.delivery_radius_km > 0 ? vendor.delivery_radius_km : globalMaxDeliveryRadius;
+    const allowedRadius = Math.min(globalMaxDeliveryRadius, vendorRadius);
+    return { distanceKm, isOutOfRange: distanceKm > allowedRadius };
+  };
 
   const getInitials = (name?: string) => {
     if (!name) return 'S';
@@ -448,6 +503,17 @@ export default function HomeScreen() {
                   <Text style={styles.storeNameText} numberOfLines={2}>
                     {vendor.shop_name}
                   </Text>
+                  {(() => {
+                    const delivery = getVendorDeliveryStatus(vendor);
+                    if (delivery.distanceKm == null) return null;
+                    return (
+                      <Text style={[styles.deliveryStatusText, delivery.isOutOfRange && styles.deliveryStatusOutOfRange]}>
+                        {delivery.isOutOfRange
+                          ? `Out of delivery range • ${delivery.distanceKm.toFixed(1)} km away`
+                          : `${delivery.distanceKm.toFixed(1)} km away`}
+                      </Text>
+                    );
+                  })()}
                 </Pressable>
               ))}
             </View>
@@ -678,6 +744,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.5,
   },
+  deliveryStatusText: { marginTop: 4, fontSize: 11, fontWeight: '600', color: '#16A34A' },
+  deliveryStatusOutOfRange: { color: '#DC2626' },
   storeNameText: {
     marginTop: 9,
     paddingHorizontal: 10,

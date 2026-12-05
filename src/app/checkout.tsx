@@ -36,6 +36,7 @@ interface VendorData {
   storeName: string;
   latitude: number | null;
   longitude: number | null;
+  deliveryRadiusKm: number | null;
   planName: string;
   commissionPercent: number;
 }
@@ -46,6 +47,8 @@ interface VendorOrderGroup {
   items: CartItem[];
   subtotal: number;
   distanceKm: number | null;
+  deliveryRadiusKm: number;
+  isOutOfRange: boolean;
   billing: ReturnType<typeof calculateBilling>;
 }
 
@@ -89,6 +92,7 @@ export default function CheckoutScreen() {
   const [platformFee, setPlatformFee] = useState(0);
   const [deliveryConfig, setDeliveryConfig] =
     useState<DeliveryConfig | null>(null);
+  const [globalMaxDeliveryRadius, setGlobalMaxDeliveryRadius] = useState(3);
 
   const [vendorDataMap, setVendorDataMap] = useState<
     Record<string, VendorData>
@@ -180,6 +184,10 @@ export default function CheckoutScreen() {
         ? Number(vendorInfo?.commissionPercent)
         : 5;
 
+      const vendorLimit = vendorInfo?.deliveryRadiusKm ?? globalMaxDeliveryRadius;
+      const effectiveLimit = Math.min(globalMaxDeliveryRadius, vendorLimit);
+      const isOutOfRange = distanceKm != null && distanceKm > effectiveLimit;
+
       const billing = calculateBilling({
         cartItems: items,
         distanceKm: distanceKm ?? 0,
@@ -201,6 +209,8 @@ export default function CheckoutScreen() {
         items,
         subtotal,
         distanceKm,
+        deliveryRadiusKm: effectiveLimit,
+        isOutOfRange,
         billing,
       });
     });
@@ -211,6 +221,7 @@ export default function CheckoutScreen() {
     address,
     platformFee,
     deliveryConfig,
+    globalMaxDeliveryRadius,
   ]);
 
   /*
@@ -343,6 +354,18 @@ export default function CheckoutScreen() {
       }
 
       /*
+       * GLOBAL DELIVERY LIMIT
+       */
+      const { data: globalRadiusRow, error: globalRadiusError } = await supabase.from('platform_config').select('config_value').eq('config_key', 'maxDeliveryRadius').maybeSingle();
+      if (globalRadiusError) console.warn('Unable to read global delivery radius; defaulting to 3 km.', globalRadiusError.message);
+      const rawRadius = globalRadiusRow?.config_value;
+      const parsedRadius = typeof rawRadius === 'string'
+        ? (() => { try { return JSON.parse(rawRadius); } catch { return {}; } })()
+        : (rawRadius || {});
+      const configuredRadius = Number((parsedRadius as any).maxDeliveryRadius);
+      setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
+
+      /*
        * AUTHENTICATION
        */
       const { data: authData, error: userError } =
@@ -461,7 +484,7 @@ export default function CheckoutScreen() {
         } = await supabase
           .from('vendor_profiles')
           .select(
-            'store_name, latitude, longitude'
+            'store_name, latitude, longitude, delivery_radius_km'
           )
           .eq('vendor_id', vendorId)
           .maybeSingle();
@@ -569,6 +592,9 @@ export default function CheckoutScreen() {
                   vendorProfile.longitude
                 )
               : null,
+          deliveryRadiusKm: vendorProfile?.delivery_radius_km != null && Number(vendorProfile.delivery_radius_km) > 0
+            ? Number(vendorProfile.delivery_radius_km)
+            : null,
           planName,
           commissionPercent,
         };
@@ -852,6 +878,17 @@ export default function CheckoutScreen() {
           'Please add products before checkout.'
         );
 
+        return;
+      }
+
+      const outOfRangeGroups = vendorOrderGroups.filter(group => group.isOutOfRange);
+      const unknownDistanceGroups = vendorOrderGroups.filter(group => group.distanceKm == null);
+      if (outOfRangeGroups.length > 0 || unknownDistanceGroups.length > 0) {
+        const details = [
+          ...outOfRangeGroups.map(group => `${group.storeName}: ${group.distanceKm!.toFixed(1)} km away (limit ${group.deliveryRadiusKm} km)`),
+          ...unknownDistanceGroups.map(group => `${group.storeName}: distance unavailable`),
+        ].join('\n');
+        Alert.alert('Delivery unavailable', `Checkout is blocked until all stores are within their delivery radius and distance can be verified.\n\n${details}`);
         return;
       }
 
@@ -1987,19 +2024,11 @@ export default function CheckoutScreen() {
                     {group.storeName}
                   </Text>
 
-                  {group.distanceKm !==
-                    null && (
-                    <Text
-                      style={
-                        styles.vendorDistanceText
-                      }
-                    >
-                      {group.distanceKm.toFixed(
-                        1
-                      )}{' '}
-                      km
-                    </Text>
-                  )}
+                  <Text style={[styles.vendorDistanceText, group.isOutOfRange && { color: '#DC2626' }]}>
+                    {group.distanceKm !== null
+                      ? `${group.distanceKm.toFixed(1)} km • ${group.isOutOfRange ? 'Out of delivery range' : `Limit ${group.deliveryRadiusKm} km`}`
+                      : 'Distance unavailable • delivery cannot be verified'}
+                  </Text>
                 </View>
 
                 {group.items.map(
@@ -2335,20 +2364,23 @@ export default function CheckoutScreen() {
             !address ||
             isPlacingOrder ||
             !customerId ||
-            !vendorOrderGroups.length
+            !vendorOrderGroups.length ||
+            vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)
           }
           style={({ pressed }) => [
             styles.stickyOrderPlacementButton,
             (!address ||
               isPlacingOrder ||
               !customerId ||
-              !vendorOrderGroups.length) &&
+              !vendorOrderGroups.length ||
+              vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)) &&
               styles.disabledButton,
             pressed &&
               address &&
               !isPlacingOrder &&
               customerId &&
               vendorOrderGroups.length > 0 &&
+              !vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null) &&
               styles.microInteractionState,
           ]}
         >
