@@ -152,13 +152,13 @@ export default function HomeScreen() {
             .maybeSingle();
 
           // Keep public store discovery independent from customer-only profile data.
-          const [profileResult, customerOwnerResult, globalRadiusResult, categoryResult, vendorResult, unreadCountResult] = await Promise.all([
+          const [profileResult, categoryResult, vendorResult, unreadCountResult, customerOwnerResult, globalRadiusResult] = await Promise.all([
             profilePromise,
-            customerOwnerPromise,
-            globalRadiusPromise,
             supabase.from('product_categories').select('id, name'),
             supabase.rpc('get_customer_stores'),
             getUnreadCustomerNotificationCount(),
+            customerOwnerPromise,
+            globalRadiusPromise,
           ]);
 
           if (customerOwnerResult.data?.id) {
@@ -176,8 +176,6 @@ export default function HomeScreen() {
           const globalSettings = parseSettingsValue(globalRadiusResult.data?.config_value);
           const configuredRadius = Number(globalSettings.maxDeliveryRadius);
           setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
-
-          if (!isMounted) return;
 
           if (profileResult.error) {
             console.warn('Customer name could not be loaded:', profileResult.error.message);
