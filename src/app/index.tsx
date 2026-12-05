@@ -503,13 +503,12 @@ export default function HomeScreen() {
                   </Text>
                   {(() => {
                     const delivery = getVendorDeliveryStatus(vendor);
+                    if (delivery.distanceKm == null) return null;
                     return (
                       <Text style={[styles.deliveryStatusText, delivery.isOutOfRange && styles.deliveryStatusOutOfRange]}>
                         {delivery.isOutOfRange
-                          ? `Out of delivery range • ${delivery.distanceKm!.toFixed(1)} km away`
-                          : delivery.distanceKm != null
-                            ? `${delivery.distanceKm.toFixed(1)} km away`
-                            : 'Set a delivery address to check range'}
+                          ? `Out of delivery range • ${delivery.distanceKm.toFixed(1)} km away`
+                          : `${delivery.distanceKm.toFixed(1)} km away`}
                       </Text>
                     );
                   })()}
