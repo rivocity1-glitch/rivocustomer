@@ -113,8 +113,29 @@ export default function ProductScreen() {
     setImageIndex(0);
     void loadProductVariants(productId);
 
-    // Load sibling catalogue entries that represent the same product in different pack sizes.
-    if (data.vendor_id) {
+    // Load pack options from the same universal product family, not merely equal product names.
+    if (data.vendor_id && data.universal_product_family_id) {
+      const { data: siblingRows, error: siblingError } = await supabase
+        .from('products')
+        .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock,universal_product_family_id')
+        .eq('vendor_id', data.vendor_id)
+        .eq('universal_product_family_id', data.universal_product_family_id)
+        .eq('status', 'active')
+        .gt('stock', 0);
+      if (siblingError) {
+        console.warn('Pack options could not be loaded:', siblingError.message);
+        setPackOptions([]);
+      } else {
+        const siblings = (siblingRows || []).filter((row: any) =>
+          String(row.brand || '').trim().toLowerCase() === String(data.brand || '').trim().toLowerCase() &&
+          String(row.product_variant || '').trim().toLowerCase() === String(data.product_variant || '').trim().toLowerCase()
+        );
+        setPackOptions(siblings.sort((a: any, b: any) =>
+          String(a.pack_size || a.weight || '').localeCompare(String(b.pack_size || b.weight || ''), undefined, { numeric: true })
+        ));
+      }
+    } else if (data.vendor_id) {
+      // Legacy fallback for listings not yet linked to a family.
       const { data: siblingRows, error: siblingError } = await supabase
         .from('products')
         .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock')
@@ -123,7 +144,7 @@ export default function ProductScreen() {
         .eq('status', 'active')
         .gt('stock', 0);
       if (siblingError) {
-        console.warn('Pack options could not be loaded:', siblingError.message);
+        console.warn('Legacy pack options could not be loaded:', siblingError.message);
         setPackOptions([]);
       } else {
         const siblings = (siblingRows || []).filter((row: any) =>
