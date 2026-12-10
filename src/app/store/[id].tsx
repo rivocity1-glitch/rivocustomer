@@ -62,8 +62,10 @@ interface Product {
   id: string;
   universal_product_id?: string | null;
   name: string;
+  brand?: string | null;
   description?: string | null;
   price: number;
+  variant_name?: string | null;
   mrp?: number | null;
   image_url?: string | null;
   category_id?: string | null;
@@ -1899,7 +1901,9 @@ export default function StoreScreen() {
         )
         .select(
           'id, name, icon'
-        );
+        )
+        .eq('status', 'active')
+        .not('parent_id', 'is', null);
 
     const prodPromise =
       supabase

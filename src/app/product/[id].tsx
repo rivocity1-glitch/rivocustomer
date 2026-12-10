@@ -113,25 +113,35 @@ export default function ProductScreen() {
     setImageIndex(0);
     void loadProductVariants(productId);
 
-    // Load sibling catalogue entries that represent the same product in different pack sizes.
+    // Prefer the shared family ID so pack/flavour variants are grouped by
+    // canonical catalogue identity. Fall back to the legacy name match for
+    // older vendor listings that have not been linked to a family yet.
     if (data.vendor_id) {
-      const { data: siblingRows, error: siblingError } = await supabase
+      let siblingQuery = supabase
         .from('products')
-        .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock')
+        .select('id,name,brand,product_variant,pack_size,weight,packaging_type,price,mrp,stock,universal_product_family_id,universal_product_variant_id')
         .eq('vendor_id', data.vendor_id)
-        .eq('name', data.name)
         .eq('status', 'active')
         .gt('stock', 0);
+
+      siblingQuery = data.universal_product_family_id
+        ? siblingQuery.eq('universal_product_family_id', data.universal_product_family_id)
+        : siblingQuery.eq('name', data.name);
+
+      const { data: siblingRows, error: siblingError } = await siblingQuery;
       if (siblingError) {
         console.warn('Pack options could not be loaded:', siblingError.message);
         setPackOptions([]);
       } else {
         const siblings = (siblingRows || []).filter((row: any) =>
-          String(row.brand || '').trim().toLowerCase() === String(data.brand || '').trim().toLowerCase() &&
-          String(row.product_variant || '').trim().toLowerCase() === String(data.product_variant || '').trim().toLowerCase()
+          String(row.brand || '').trim().toLowerCase() === String(data.brand || '').trim().toLowerCase()
         );
         setPackOptions(siblings.sort((a: any, b: any) =>
-          String(a.pack_size || a.weight || '').localeCompare(String(b.pack_size || b.weight || ''), undefined, { numeric: true })
+          String(a.pack_size || a.weight || a.product_variant || '').localeCompare(
+            String(b.pack_size || b.weight || b.product_variant || ''),
+            undefined,
+            { numeric: true }
+          )
         ));
       }
     } else {
@@ -412,7 +422,7 @@ export default function ProductScreen() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 }}>
               {packOptions.map((option: any) => {
                 const active = String(option.id) === String(product.id);
-                const label = [option.pack_size || option.weight || 'Pack', option.packaging_type]
+                const label = [option.pack_size || option.weight || option.product_variant || 'Pack', option.packaging_type]
                   .filter(Boolean).join(' ');
                 return (
                   <Pressable

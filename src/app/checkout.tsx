@@ -324,25 +324,20 @@ export default function CheckoutScreen() {
               : deliverySettings.setting_value;
 
           setDeliveryConfig({
-            base_customer_fee: Number(
-              parsedDelivery?.base_customer_fee ?? 0
-            ),
-            customer_increment: Number(
-              parsedDelivery?.customer_increment ?? 0
-            ),
-            base_rider_earning: Number(
-              parsedDelivery?.base_rider_earning ?? 0
-            ),
-            rider_increment: Number(
-              parsedDelivery?.rider_increment ?? 0
-            ),
-            base_distance: Number(
-              parsedDelivery?.base_distance ?? 0
-            ),
-            max_auto_distance: Number(
-              parsedDelivery?.max_auto_distance ?? 0
-            ),
+            base_customer_fee: Number(parsedDelivery?.base_customer_fee ?? 0),
+            customer_increment: Number(parsedDelivery?.customer_increment ?? 0),
+            base_rider_earning: Number(parsedDelivery?.base_rider_earning ?? 0),
+            rider_increment: Number(parsedDelivery?.rider_increment ?? 0),
+            base_distance: Number(parsedDelivery?.base_distance ?? 0),
+            max_auto_distance: Number(parsedDelivery?.max_auto_distance ?? 0),
           });
+
+          // The live project stores the global checkout radius inside delivery_config.
+          // Do not query the non-existent platform_config table.
+          const configuredRadius = Number(parsedDelivery?.max_auto_distance);
+          if (Number.isFinite(configuredRadius) && configuredRadius > 0) {
+            setGlobalMaxDeliveryRadius(configuredRadius);
+          }
         } catch (error) {
           console.error(
             'Error parsing delivery configuration:',
@@ -352,18 +347,6 @@ export default function CheckoutScreen() {
           setDeliveryConfig(null);
         }
       }
-
-      /*
-       * GLOBAL DELIVERY LIMIT
-       */
-      const { data: globalRadiusRow, error: globalRadiusError } = await supabase.from('platform_config').select('config_value').eq('config_key', 'maxDeliveryRadius').maybeSingle();
-      if (globalRadiusError) console.warn('Unable to read global delivery radius; defaulting to 3 km.', globalRadiusError.message);
-      const rawRadius = globalRadiusRow?.config_value;
-      const parsedRadius = typeof rawRadius === 'string'
-        ? (() => { try { return JSON.parse(rawRadius); } catch { return {}; } })()
-        : (rawRadius || {});
-      const configuredRadius = Number((parsedRadius as any).maxDeliveryRadius);
-      setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
 
       /*
        * AUTHENTICATION
@@ -1058,181 +1041,26 @@ export default function CheckoutScreen() {
 
       /*
        * MULTI-VENDOR ORDER CREATION
+       *
+       * Create every vendor order, its items and COD payment records in one
+       * database transaction. A failure in any vendor group rolls back all
+       * groups instead of leaving a partially completed checkout.
        */
-      const createdOrderSummaries: CreatedVendorOrderSummary[] =
-        [];
+      const orderPayloads = vendorOrderGroups
+        .filter(group => group.items.length > 0)
+        .map(group => {
+          if (!group.vendorId) {
+            throw new Error('A cart group is missing its vendor.');
+          }
 
-      for (const group of vendorOrderGroups) {
-        /*
-         * SAFETY
-         */
-        if (!group.vendorId) {
-          throw new Error(
-            'A cart group is missing its vendor.'
-          );
-        }
-
-        if (!group.items.length) {
-          continue;
-        }
-
-        /*
-         * ORDER NUMBER
-         */
-        const orderNumber =
-          'ORD-' +
-          Math.floor(
-            100000 +
-              Math.random() * 900000
-          );
-
-        /*
-         * DELIVERY OTP
-         */
-        const deliveryOtp =
-          Math.floor(
-            100000 +
-              Math.random() * 900000
-          ).toString();
-
-        const vendorDistance =
-          group.distanceKm !== null &&
-          Number.isFinite(
-            group.distanceKm
-          )
-            ? Number(
-                group.distanceKm.toFixed(3)
-              )
+          const orderNumber = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
+          const deliveryOtp = Math.floor(100000 + Math.random() * 900000).toString();
+          const vendorDistance = group.distanceKm !== null && Number.isFinite(group.distanceKm)
+            ? Number(group.distanceKm.toFixed(3))
             : null;
 
-        /*
-         * ORDER PAYLOAD
-         *
-         * ONE ORDER = ONE VENDOR.
-         */
-        const orderPayload = {
-          order_number:
-            orderNumber,
-
-          customer_id:
-            currentCustomer.id,
-
-          customer_auth_id:
-            userData.user.id,
-
-          customer_address_id:
-            activeAddress.id,
-
-          vendor_id:
-            group.vendorId,
-
-          subtotal:
-            Number(
-              group.billing.itemsTotal || 0
-            ),
-
-          delivery_fee:
-            Number(
-              group.billing.deliveryFee || 0
-            ),
-
-          platform_fee:
-            Number(
-              group.billing.platformFee || 0
-            ),
-
-          total_amount:
-            Number(
-              group.billing.grandTotal || 0
-            ),
-
-          payment_status:
-            'pending',
-
-          order_status:
-            'pending',
-
-          payment_method:
-            'COD',
-
-          delivery_code:
-            deliveryOtp,
-
-          delivery_distance_km:
-            vendorDistance,
-
-          actual_distance_km:
-            vendorDistance,
-
-          chargeable_distance_km:
-            Number(
-              group.billing
-                .chargeableDistanceKm || 0
-            ),
-
-          rider_earning:
-            Number(
-              group.billing.riderEarning || 0
-            ),
-
-          rivo_delivery_margin:
-            Number(
-              group.billing
-                .rivoDeliveryMargin || 0
-            ),
-
-          vendor_commission:
-            Number(
-              group.billing
-                .vendorCommission || 0
-            ),
-
-          vendor_earning:
-            Number(
-              group.billing.vendorEarning || 0
-            ),
-
-          settled_vendor:
-            false,
-
-          settled_rider:
-            false,
-        };
-
-        /*
-         * CREATE ORDER
-         */
-        const {
-          data: orderData,
-          error: orderError,
-        } = await supabase
-          .from('orders')
-          .insert(orderPayload)
-          .select('id, order_number')
-          .single();
-
-        if (
-          orderError ||
-          !orderData
-        ) {
-          throw new Error(
-            `Failed to create the order for ${group.storeName}. ${
-              orderError?.message ||
-              'Database insert failed.'
-            }`
-          );
-        }
-
-        /*
-         * CREATE ORDER ITEMS
-         */
-        const itemsToInsert =
-          group.items.map(item => {
-            const itemPrice =
-              Number(
-                item.price || 0
-              );
-
+          const items = group.items.map(item => {
+            const itemPrice = Number(item.price || 0);
             const measuredQuantity = Number(item.quantity || 0);
             const unit = String(item.quantity_unit || '').toLowerCase();
             const conversion = unit === 'gm' || unit === 'ml' ? 0.001 : 1;
@@ -1240,162 +1068,83 @@ export default function CheckoutScreen() {
             const itemTotal = Number((
               itemPrice * (item.allow_loose_quantity ? measuredQuantity * conversion : measuredQuantity)
             ).toFixed(2));
-
-            const gstRate =
-              Number(
-                item.gst_rate || 0
-              );
-
-            let taxableValue =
-              itemTotal;
-
-            let gstAmount = 0;
-
-            if (
-              gstRate > 0
-            ) {
-              taxableValue =
-                Number(
-                  (
-                    itemTotal /
-                    (1 +
-                      gstRate /
-                        100)
-                  ).toFixed(2)
-                );
-
-              gstAmount =
-                Number(
-                  (
-                    itemTotal -
-                    taxableValue
-                  ).toFixed(2)
-                );
-            }
-
-            const halfGst =
-              Number(
-                (
-                  gstAmount /
-                  2
-                ).toFixed(2)
-              );
+            const gstRate = Number(item.gst_rate || 0);
+            const taxableValue = gstRate > 0
+              ? Number((itemTotal / (1 + gstRate / 100)).toFixed(2))
+              : itemTotal;
+            const gstAmount = Number((itemTotal - taxableValue).toFixed(2));
+            const halfGst = Number((gstAmount / 2).toFixed(2));
 
             return {
-              order_id:
-                orderData.id,
-
-              product_id:
-                item.id,
-
-              quantity:
-                itemQuantity,
-
-              loose_quantity:
-                item.allow_loose_quantity ? measuredQuantity : null,
-
-              quantity_unit:
-                item.allow_loose_quantity ? item.quantity_unit : null,
-
-              unit_price:
-                itemPrice,
-
-              total_price:
-                itemTotal,
-
-              product_name:
-                item.name ||
-                'Product',
-
-              gst_rate:
-                gstRate,
-
-              taxable_value:
-                taxableValue,
-
-              gst_amount:
-                gstAmount,
-
-              cgst_amount:
-                halfGst,
-
-              sgst_amount:
-                halfGst,
-
-              igst_amount:
-                0,
-
-              hsn_code:
-                null,
+              product_id: item.id,
+              quantity: itemQuantity,
+              loose_quantity: item.allow_loose_quantity ? measuredQuantity : null,
+              quantity_unit: item.allow_loose_quantity ? item.quantity_unit : null,
+              unit_price: itemPrice,
+              total_price: itemTotal,
+              product_name: item.name || 'Product',
+              gst_rate: gstRate,
+              taxable_value: taxableValue,
+              gst_amount: gstAmount,
+              cgst_amount: halfGst,
+              sgst_amount: halfGst,
+              igst_amount: 0,
+              hsn_code: null,
             };
           });
 
-        const {
-          error: itemsError,
-        } = await supabase
-          .from('order_items')
-          .insert(itemsToInsert);
+          const subtotal = Number(items.reduce((sum, item) => sum + item.total_price, 0).toFixed(2));
+          const deliveryFee = Number(Number(group.billing.deliveryFee || 0).toFixed(2));
+          const configuredPlatformFee = Number(Number(group.billing.platformFee || 0).toFixed(2));
+          const totalAmount = Number((subtotal + deliveryFee + configuredPlatformFee).toFixed(2));
 
-        if (itemsError) {
-          throw new Error(
-            `Failed to add items for ${group.storeName}. ${itemsError.message}`
-          );
-        }
-
-        /*
-         * COD PAYMENT RECORD
-         */
-        const {
-          error: paymentError,
-        } = await supabase
-          .from('payments')
-          .insert({
-            order_id:
-              orderData.id,
-
-            amount:
-              Number(
-                group.billing
-                  .grandTotal || 0
-              ),
-
-            payment_method:
-              'COD',
-
-            payment_status:
-              'pending',
-          });
-
-        if (paymentError) {
-          throw new Error(
-            `Failed to create the payment record for ${group.storeName}. ${paymentError.message}`
-          );
-        }
-
-        /*
-         * SUCCESS SUMMARY
-         */
-        createdOrderSummaries.push({
-          orderId:
-            orderData.id,
-
-          orderNumber:
-            orderData.order_number ||
-            orderNumber,
-
-          storeName:
-            group.storeName,
-
-          totalAmount:
-            Number(
-              group.billing
-                .grandTotal || 0
-            ),
-
-          otp:
-            deliveryOtp,
+          return {
+            store_name: group.storeName,
+            order: {
+              order_number: orderNumber,
+              customer_id: currentCustomer.id,
+              customer_auth_id: userData.user.id,
+              customer_address_id: activeAddress.id,
+              vendor_id: group.vendorId,
+              subtotal,
+              delivery_fee: deliveryFee,
+              platform_fee: configuredPlatformFee,
+              total_amount: totalAmount,
+              payment_method: 'COD',
+              delivery_code: deliveryOtp,
+              delivery_distance_km: vendorDistance,
+              actual_distance_km: vendorDistance,
+              chargeable_distance_km: Math.ceil(Number(group.billing.chargeableDistanceKm || 0)),
+              rider_earning: Number(Number(group.billing.riderEarning || 0).toFixed(2)),
+              rivo_delivery_margin: Number(Number(group.billing.rivoDeliveryMargin || 0).toFixed(2)),
+              vendor_commission: Number(Number(group.billing.vendorCommission || 0).toFixed(2)),
+              vendor_earning: Number(Number(group.billing.vendorEarning || 0).toFixed(2)),
+            },
+            items,
+          };
         });
+
+      if (orderPayloads.length === 0) {
+        throw new Error('No valid vendor orders could be created.');
       }
+
+      const { data: checkoutResult, error: checkoutError } = await supabase.rpc(
+        'create_multi_vendor_orders',
+        { p_orders: orderPayloads }
+      );
+
+      if (checkoutError) {
+        throw new Error(checkoutError.message || 'The database could not complete checkout.');
+      }
+
+      const createdOrderSummaries: CreatedVendorOrderSummary[] =
+        (checkoutResult?.orders || []).map((order: any) => ({
+          orderId: String(order.order_id),
+          orderNumber: String(order.order_number),
+          storeName: String(order.store_name || 'Partner Store'),
+          totalAmount: Number(order.total_amount || 0),
+          otp: String(order.otp || ''),
+        }));
 
       /*
        * NOTHING CREATED

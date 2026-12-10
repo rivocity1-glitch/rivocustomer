@@ -45,12 +45,38 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
 interface Category {
   id: string;
   name: string;
+  parent_id: string | null;
 }
 
 interface Product {
   vendor_id: string;
   category_id: string;
 }
+
+const CATEGORY_ICON_MAP: Record<string, string> = {
+  "Grocery & Staples": "basket-outline",
+  "Fresh Produce": "nutrition-outline",
+  "Dairy, Eggs & Bakery": "water-outline",
+  "Snacks & Packaged Foods": "fast-food-outline",
+  "Drinks & Beverages": "cafe-outline",
+  "Meat, Fish & Seafood": "fish-outline",
+  "Beauty & Personal Care": "sparkles-outline",
+  "Health, Wellness & Pharmacy": "medkit-outline",
+  "Baby & Kids": "happy-outline",
+  "Household & Cleaning": "sparkles-outline",
+  "Home & Living": "home-outline",
+  "Furniture & Home Decor": "bed-outline",
+  "Electronics & Appliances": "tv-outline",
+  "Mobiles & Accessories": "phone-portrait-outline",
+  "Fashion & Footwear": "shirt-outline",
+  "Books, Stationery & Office": "book-outline",
+  "Toys, Games & Hobbies": "game-controller-outline",
+  "Sports & Fitness": "fitness-outline",
+  "Automotive, Hardware & Tools": "car-outline",
+  "Pet Supplies": "paw-outline",
+  "Gifts, Flowers & Local Specialty": "gift-outline",
+  "Other & Miscellaneous": "apps-outline",
+};
 
 export default function HomeScreen() {
   const { width: windowWidth } = useWindowDimensions();
@@ -154,7 +180,7 @@ export default function HomeScreen() {
           // Keep public store discovery independent from customer-only profile data.
           const [profileResult, categoryResult, vendorResult, unreadCountResult, customerOwnerResult, globalRadiusResult] = await Promise.all([
             profilePromise,
-            supabase.from('product_categories').select('id, name'),
+            supabase.from('product_categories').select('id, name, parent_id').eq('status', 'active').order('display_order', { ascending: true }),
             supabase.rpc('get_customer_stores'),
             getUnreadCustomerNotificationCount(),
             customerOwnerPromise,
@@ -185,11 +211,14 @@ export default function HomeScreen() {
             setCustomerName(profileResult.data.customer_name || '');
           }
 
-          const catData = categoryResult.data || [];
-          setCategories(catData);
+          const catData = (categoryResult.data || []) as Category[];
+          const categoriesById = new Map<string, Category>(catData.map(category => [category.id, category] as const));
+          const rootCategories = catData.filter(category => !category.parent_id);
+          setCategories(rootCategories);
           const map: Record<string, string> = {};
-          catData.forEach((cat: Category) => {
-            map[cat.id] = cat.name;
+          catData.forEach(category => {
+            const root = category.parent_id ? categoriesById.get(category.parent_id) : category;
+            if (root) map[category.id] = root.name;
           });
           setCategoryMap(map);
 
@@ -242,6 +271,13 @@ export default function HomeScreen() {
       };
     }, [])
   );
+
+  const visibleCategories = useMemo(() => {
+    const availableRootNames = new Set(
+      products.map(product => categoryMap[product.category_id]).filter(Boolean)
+    );
+    return categories.filter(category => availableRootNames.has(category.name));
+  }, [categories, products, categoryMap]);
 
   const handleCategoryPress = (categoryName: string) => {
     if (selectedCategory === categoryName) {
@@ -422,7 +458,7 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            {categories.map((category) => {
+            {visibleCategories.map((category) => {
               const isSelected = selectedCategory === category.name;
               return (
                 <Pressable
@@ -435,7 +471,7 @@ export default function HomeScreen() {
                   ]}
                 >
                   <Ionicons
-                    name="cube-outline"
+                    name={(CATEGORY_ICON_MAP[category.name] || "cube-outline") as any}
                     size={16}
                     color={isSelected ? '#FFFFFF' : '#475569'}
                   />
