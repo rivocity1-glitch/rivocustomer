@@ -324,25 +324,20 @@ export default function CheckoutScreen() {
               : deliverySettings.setting_value;
 
           setDeliveryConfig({
-            base_customer_fee: Number(
-              parsedDelivery?.base_customer_fee ?? 0
-            ),
-            customer_increment: Number(
-              parsedDelivery?.customer_increment ?? 0
-            ),
-            base_rider_earning: Number(
-              parsedDelivery?.base_rider_earning ?? 0
-            ),
-            rider_increment: Number(
-              parsedDelivery?.rider_increment ?? 0
-            ),
-            base_distance: Number(
-              parsedDelivery?.base_distance ?? 0
-            ),
-            max_auto_distance: Number(
-              parsedDelivery?.max_auto_distance ?? 0
-            ),
+            base_customer_fee: Number(parsedDelivery?.base_customer_fee ?? 0),
+            customer_increment: Number(parsedDelivery?.customer_increment ?? 0),
+            base_rider_earning: Number(parsedDelivery?.base_rider_earning ?? 0),
+            rider_increment: Number(parsedDelivery?.rider_increment ?? 0),
+            base_distance: Number(parsedDelivery?.base_distance ?? 0),
+            max_auto_distance: Number(parsedDelivery?.max_auto_distance ?? 0),
           });
+
+          // The live project stores the global checkout radius inside delivery_config.
+          // Do not query the non-existent platform_config table.
+          const configuredRadius = Number(parsedDelivery?.max_auto_distance);
+          if (Number.isFinite(configuredRadius) && configuredRadius > 0) {
+            setGlobalMaxDeliveryRadius(configuredRadius);
+          }
         } catch (error) {
           console.error(
             'Error parsing delivery configuration:',
@@ -352,18 +347,6 @@ export default function CheckoutScreen() {
           setDeliveryConfig(null);
         }
       }
-
-      /*
-       * GLOBAL DELIVERY LIMIT
-       */
-      const { data: globalRadiusRow, error: globalRadiusError } = await supabase.from('platform_config').select('config_value').eq('config_key', 'maxDeliveryRadius').maybeSingle();
-      if (globalRadiusError) console.warn('Unable to read global delivery radius; defaulting to 3 km.', globalRadiusError.message);
-      const rawRadius = globalRadiusRow?.config_value;
-      const parsedRadius = typeof rawRadius === 'string'
-        ? (() => { try { return JSON.parse(rawRadius); } catch { return {}; } })()
-        : (rawRadius || {});
-      const configuredRadius = Number((parsedRadius as any).maxDeliveryRadius);
-      setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
 
       /*
        * AUTHENTICATION
