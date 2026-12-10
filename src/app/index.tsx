@@ -187,7 +187,7 @@ export default function HomeScreen() {
           }
 
           const catData = (categoryResult.data || []) as Category[];
-          const categoriesById = new Map(catData.map(category => [category.id, category]));
+          const categoriesById = new Map<string, Category>(catData.map(category => [category.id, category] as const));
           const rootCategories = catData.filter(category => !category.parent_id);
           setCategories(rootCategories);
           const map: Record<string, string> = {};
