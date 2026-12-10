@@ -45,6 +45,7 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
 interface Category {
   id: string;
   name: string;
+  parent_id: string | null;
 }
 
 interface Product {
@@ -154,7 +155,7 @@ export default function HomeScreen() {
           // Keep public store discovery independent from customer-only profile data.
           const [profileResult, categoryResult, vendorResult, unreadCountResult, customerOwnerResult, globalRadiusResult] = await Promise.all([
             profilePromise,
-            supabase.from('product_categories').select('id, name'),
+            supabase.from('product_categories').select('id, name, parent_id').eq('status', 'active').order('display_order', { ascending: true }),
             supabase.rpc('get_customer_stores'),
             getUnreadCustomerNotificationCount(),
             customerOwnerPromise,
@@ -185,11 +186,14 @@ export default function HomeScreen() {
             setCustomerName(profileResult.data.customer_name || '');
           }
 
-          const catData = categoryResult.data || [];
-          setCategories(catData);
+          const catData = (categoryResult.data || []) as Category[];
+          const categoriesById = new Map(catData.map(category => [category.id, category]));
+          const rootCategories = catData.filter(category => !category.parent_id);
+          setCategories(rootCategories);
           const map: Record<string, string> = {};
-          catData.forEach((cat: Category) => {
-            map[cat.id] = cat.name;
+          catData.forEach(category => {
+            const root = category.parent_id ? categoriesById.get(category.parent_id) : category;
+            if (root) map[category.id] = root.name;
           });
           setCategoryMap(map);
 
@@ -242,6 +246,13 @@ export default function HomeScreen() {
       };
     }, [])
   );
+
+  const visibleCategories = useMemo(() => {
+    const availableRootNames = new Set(
+      products.map(product => categoryMap[product.category_id]).filter(Boolean)
+    );
+    return categories.filter(category => availableRootNames.has(category.name));
+  }, [categories, products, categoryMap]);
 
   const handleCategoryPress = (categoryName: string) => {
     if (selectedCategory === categoryName) {
@@ -422,7 +433,7 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            {categories.map((category) => {
+            {visibleCategories.map((category) => {
               const isSelected = selectedCategory === category.name;
               return (
                 <Pressable
