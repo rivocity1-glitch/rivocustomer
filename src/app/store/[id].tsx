@@ -1901,7 +1901,8 @@ export default function StoreScreen() {
         )
         .select(
           'id, name, icon'
-        );
+        )
+        .not('parent_id', 'is', null);
 
     const prodPromise =
       supabase
