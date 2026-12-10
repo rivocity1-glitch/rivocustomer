@@ -1902,6 +1902,7 @@ export default function StoreScreen() {
         .select(
           'id, name, icon'
         )
+        .eq('status', 'active')
         .not('parent_id', 'is', null);
 
     const prodPromise =
