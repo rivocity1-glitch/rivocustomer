@@ -53,6 +53,31 @@ interface Product {
   category_id: string;
 }
 
+const CATEGORY_ICON_MAP: Record<string, string> = {
+  "Grocery & Staples": "basket-outline",
+  "Fresh Produce": "nutrition-outline",
+  "Dairy, Eggs & Bakery": "water-outline",
+  "Snacks & Packaged Foods": "fast-food-outline",
+  "Drinks & Beverages": "cafe-outline",
+  "Meat, Fish & Seafood": "fish-outline",
+  "Beauty & Personal Care": "sparkles-outline",
+  "Health, Wellness & Pharmacy": "medkit-outline",
+  "Baby & Kids": "happy-outline",
+  "Household & Cleaning": "sparkles-outline",
+  "Home & Living": "home-outline",
+  "Furniture & Home Decor": "bed-outline",
+  "Electronics & Appliances": "tv-outline",
+  "Mobiles & Accessories": "phone-portrait-outline",
+  "Fashion & Footwear": "shirt-outline",
+  "Books, Stationery & Office": "book-outline",
+  "Toys, Games & Hobbies": "game-controller-outline",
+  "Sports & Fitness": "fitness-outline",
+  "Automotive, Hardware & Tools": "car-outline",
+  "Pet Supplies": "paw-outline",
+  "Gifts, Flowers & Local Specialty": "gift-outline",
+  "Other & Miscellaneous": "apps-outline",
+};
+
 export default function HomeScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const storeTileSize = Math.max(110, Math.floor((windowWidth - 32 - 12) / 2));
@@ -446,7 +471,7 @@ export default function HomeScreen() {
                   ]}
                 >
                   <Ionicons
-                    name="cube-outline"
+                    name={(CATEGORY_ICON_MAP[category.name] || "cube-outline") as any}
                     size={16}
                     color={isSelected ? '#FFFFFF' : '#475569'}
                   />
