@@ -172,9 +172,9 @@ export default function HomeScreen() {
             ? supabase.from('customers').select('id').eq('auth_user_id', user.id).maybeSingle()
             : Promise.resolve({ data: null, error: null });
           const globalRadiusPromise = supabase
-            .from('platform_config')
-            .select('config_value')
-            .eq('config_key', 'maxDeliveryRadius')
+            .from('platform_settings')
+            .select('setting_value')
+            .eq('setting_key', 'delivery_config')
             .maybeSingle();
 
           // Keep public store discovery independent from customer-only profile data.
@@ -201,8 +201,8 @@ export default function HomeScreen() {
 
           if (!isMounted) return;
 
-          const globalSettings = parseSettingsValue(globalRadiusResult.data?.config_value);
-          const configuredRadius = Number(globalSettings.maxDeliveryRadius);
+          const deliverySettings = parseSettingsValue(globalRadiusResult.data?.setting_value);
+          const configuredRadius = Number(deliverySettings.max_auto_distance);
           setGlobalMaxDeliveryRadius(Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : 3);
 
           if (profileResult.error) {
@@ -231,10 +231,31 @@ export default function HomeScreen() {
           const parsedVendors = vendorData.map((v: any) => ({
             ...v,
             avatar_url: v.avatar_url || null,
-            latitude: v.latitude != null ? Number(v.latitude) : null,
-            longitude: v.longitude != null ? Number(v.longitude) : null,
-            delivery_radius_km: v.delivery_radius_km != null ? Number(v.delivery_radius_km) : null,
           }));
+
+          // vendor_profiles is owner-only under RLS. Fetch only public location fields
+          // through the narrowly scoped customer RPC.
+          if (parsedVendors.length > 0) {
+            const { data: locationRows, error: locationError } = await supabase.rpc(
+              'get_customer_store_locations',
+              { p_vendor_ids: parsedVendors.map((vendor: Vendor) => vendor.id) }
+            );
+            if (locationError) {
+              console.warn('Store locations could not be loaded:', locationError.message);
+            } else {
+              const locationsByVendor = new Map(
+                (locationRows || []).map((row: any) => [String(row.vendor_id), row])
+              );
+              parsedVendors.forEach((vendor: Vendor) => {
+                const location: any = locationsByVendor.get(String(vendor.id));
+                vendor.latitude = location?.latitude != null ? Number(location.latitude) : null;
+                vendor.longitude = location?.longitude != null ? Number(location.longitude) : null;
+                vendor.delivery_radius_km = location?.delivery_radius_km != null
+                  ? Number(location.delivery_radius_km)
+                  : null;
+              });
+            }
+          }
           setVendors(parsedVendors);
           setUnreadCount(unreadCountResult);
 
