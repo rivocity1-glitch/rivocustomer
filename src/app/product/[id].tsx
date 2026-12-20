@@ -152,7 +152,7 @@ export default function ProductScreen() {
     if (data.vendor_id) {
       const { data: relatedData, error: relatedError } = await supabase
         .from('products')
-        .select('id, name, price, image_url, vendor_id, universal_product_id')
+        .select('id, name, price, image_url, hide_shared_image, vendor_id, universal_product_id')
         .eq('vendor_id', data.vendor_id)
         .eq('status', 'active')
         .gt('stock', 0)
