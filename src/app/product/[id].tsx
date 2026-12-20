@@ -70,7 +70,7 @@ export default function ProductScreen() {
     }
 
     let productWithImageFallback = data;
-    if (!parseProductImages(data.image_url).length && data.universal_product_id) {
+    if (!data.hide_shared_image && !parseProductImages(data.image_url).length && data.universal_product_id) {
       const { data: sharedImages, error: sharedImageError } = await supabase
         .from('universal_product_images')
         .select('image_url, is_primary, created_at')
@@ -166,7 +166,7 @@ export default function ProductScreen() {
         const relatedRows = relatedData || [];
         const relatedMasterIds = Array.from(new Set(
           relatedRows
-            .filter((row: any) => !parseProductImages(row.image_url).length)
+            .filter((row: any) => !row.hide_shared_image && !parseProductImages(row.image_url).length)
             .map((row: any) => row.universal_product_id)
             .filter((value: unknown): value is string => typeof value === 'string' && !!value)
         ));
@@ -202,7 +202,7 @@ export default function ProductScreen() {
           }
         }
         setRelatedProducts(relatedRows.map((row: any) => {
-          if (parseProductImages(row.image_url).length > 0) return row;
+          if (row.hide_shared_image || parseProductImages(row.image_url).length > 0) return row;
           const gallery = row.universal_product_id ? relatedImages.get(row.universal_product_id) || [] : [];
           const canonical = row.universal_product_id ? parseProductImages(relatedCanonicalImages.get(row.universal_product_id)) : [];
           const fallback = gallery.length ? gallery : canonical;
