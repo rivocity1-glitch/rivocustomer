@@ -68,6 +68,7 @@ interface Product {
   variant_name?: string | null;
   mrp?: number | null;
   image_url?: string | null;
+  hide_shared_image?: boolean | null;
   category_id?: string | null;
   status?: string | null;
   stock?: number | null;
@@ -1908,7 +1909,7 @@ export default function StoreScreen() {
     const prodPromise =
       supabase
         .from('products')
-        .select('id, name, description, price, mrp, image_url, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
+        .select('id, name, description, price, mrp, image_url, hide_shared_image, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
         .eq('vendor_id', vendorId)
         .eq('status', 'active')
         .gt('stock', 0)
@@ -1936,7 +1937,7 @@ export default function StoreScreen() {
       const missingMasterIds = Array.from(
         new Set(
           vendorProducts
-            .filter(product => !parseProductImages(product.image_url).length && product.universal_product_id)
+            .filter(product => !product.hide_shared_image && !parseProductImages(product.image_url).length && product.universal_product_id)
             .map(product => product.universal_product_id as string)
         )
       );
@@ -1984,7 +1985,7 @@ export default function StoreScreen() {
       const productsWithFallbackImages = vendorProducts.map(product => {
         const masterId = product.universal_product_id;
         const vendorImage = parseProductImages(product.image_url)[0];
-        const fallbackImage = masterId
+        const fallbackImage = !product.hide_shared_image && masterId
           ? sharedImages.get(masterId) || canonicalImages.get(masterId) || null
           : null;
 
