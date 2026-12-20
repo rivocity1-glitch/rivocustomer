@@ -457,46 +457,21 @@ export default function CheckoutScreen() {
 
       const newMap: Record<string, VendorData> = {};
 
+      const { data: locationRows, error: locationError } = uniqueVendorIds.length
+        ? await supabase.rpc('get_customer_store_locations', { p_vendor_ids: uniqueVendorIds })
+        : { data: [], error: null };
+
+      if (locationError) {
+        console.error('Error loading customer-visible store locations:', locationError);
+      }
+
+      const locationsByVendor = new Map(
+        (locationRows || []).map((row: any) => [String(row.vendor_id), row])
+      );
+
       for (const vendorId of uniqueVendorIds) {
-        /*
-         * VENDOR PROFILE
-         */
-        const {
-          data: vendorProfile,
-          error: vendorProfileError,
-        } = await supabase
-          .from('vendor_profiles')
-          .select(
-            'store_name, latitude, longitude, delivery_radius_km'
-          )
-          .eq('vendor_id', vendorId)
-          .maybeSingle();
-
-        if (vendorProfileError) {
-          console.error(
-            `Error loading vendor profile ${vendorId}:`,
-            vendorProfileError
-          );
-        }
-
-        /*
-         * FALLBACK VENDOR NAME
-         */
-        let storeName =
-          vendorProfile?.store_name || '';
-
-        if (!storeName.trim()) {
-          const { data: vendorRecord } =
-            await supabase
-              .from('vendors')
-              .select('shop_name')
-              .eq('id', vendorId)
-              .maybeSingle();
-
-          storeName =
-            vendorRecord?.shop_name ||
-            'Partner Store';
-        }
+        const vendorLocation: any = locationsByVendor.get(vendorId);
+        const storeName = vendorLocation?.store_name || 'Partner Store';
 
         /*
          * ACTIVE SUBSCRIPTION
@@ -561,22 +536,10 @@ export default function CheckoutScreen() {
         newMap[vendorId] = {
           vendorId,
           storeName,
-          latitude:
-            vendorProfile?.latitude !== null &&
-            vendorProfile?.latitude !== undefined
-              ? Number(
-                  vendorProfile.latitude
-                )
-              : null,
-          longitude:
-            vendorProfile?.longitude !== null &&
-            vendorProfile?.longitude !== undefined
-              ? Number(
-                  vendorProfile.longitude
-                )
-              : null,
-          deliveryRadiusKm: vendorProfile?.delivery_radius_km != null && Number(vendorProfile.delivery_radius_km) > 0
-            ? Number(vendorProfile.delivery_radius_km)
+          latitude: vendorLocation?.latitude != null ? Number(vendorLocation.latitude) : null,
+          longitude: vendorLocation?.longitude != null ? Number(vendorLocation.longitude) : null,
+          deliveryRadiusKm: vendorLocation?.delivery_radius_km != null && Number(vendorLocation.delivery_radius_km) > 0
+            ? Number(vendorLocation.delivery_radius_km)
             : null,
           planName,
           commissionPercent,
