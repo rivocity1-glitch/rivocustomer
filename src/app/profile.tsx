@@ -83,7 +83,7 @@ export default function ProfileScreen() {
   };
 
   const handleDeleteAccount = async () => {
-    const deleteAccountUrl = 'https://rivocity.com/delete-account';
+    const deleteAccountUrl = 'https://rivocity.com/delete-account?type=customer';
 
     try {
       const supported = await Linking.canOpenURL(deleteAccountUrl);
