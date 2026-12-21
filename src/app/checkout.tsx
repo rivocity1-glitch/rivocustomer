@@ -1955,7 +1955,7 @@ export default function CheckoutScreen() {
           )}
 
           <Text style={styles.gstNotice}>
-            Applicable GST is already included in product prices. It is not added again.
+            Product prices include applicable GST.
           </Text>
 
           <View
