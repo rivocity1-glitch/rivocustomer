@@ -28,6 +28,13 @@ try {
 export async function saveCustomerPushToken(authUserId: string): Promise<string | null> {
   console.log('[PushToken] Starting registration for Auth User ID:', authUserId);
 
+  // Expo Go on Android does not provide the native remote-notification channel provider.
+  // Skip before calling setNotificationChannelAsync; push tokens require a development/production build.
+  if (Constants.appOwnership === 'expo' || Constants.executionEnvironment === 'storeClient') {
+    console.info('[PushToken] Expo Go detected. Remote push registration skipped; use a development build.');
+    return null;
+  }
+
   if (!Notifications) {
     console.warn('[PushToken] Notifications module not available in this environment. Skipping.');
     return null;
