@@ -138,78 +138,6 @@ export default function CartScreen() {
         }
 
         /*
-         * VENDOR LOCATION + SUBSCRIPTION
-         */
-        if (cart.length > 0) {
-          const vendorId = cart[0].vendor_id;
-
-          const {
-            data: vendorProfile,
-            error: vendorProfileError,
-          } = await supabase
-            .from('vendor_profiles')
-            .select('latitude, longitude')
-            .eq('vendor_id', vendorId)
-            .maybeSingle();
-
-          if (vendorProfileError) {
-            console.error(
-              'Error loading vendor location:',
-              vendorProfileError
-            );
-          }
-
-          if (
-            vendorProfile?.latitude !== null &&
-            vendorProfile?.latitude !== undefined &&
-            vendorProfile?.longitude !== null &&
-            vendorProfile?.longitude !== undefined
-          ) {
-            setVendorLocation({
-              latitude: Number(vendorProfile.latitude),
-              longitude: Number(vendorProfile.longitude),
-            });
-          }
-
-          /*
-           * Vendor subscription / commission plan
-           */
-          try {
-            const {
-              data: vendorSub,
-              error: vendorSubError,
-            } = await supabase
-              .from('subscriptions')
-              .select('plan_name, status')
-              .eq('vendor_id', vendorId)
-              .eq('status', 'active')
-              .maybeSingle();
-
-            if (vendorSubError) {
-              console.error(
-                'Error loading vendor subscription:',
-                vendorSubError
-              );
-            }
-
-            if (vendorSub?.plan_name) {
-              setVendorPlanName(
-                vendorSub.plan_name.toLowerCase()
-              );
-            } else {
-              setVendorPlanName('free');
-            }
-          } catch (error) {
-            console.error(
-              'Error loading vendor subscription:',
-              error
-            );
-
-            setVendorPlanName('free');
-          }
-        }
-
-        /*
          * FIXED PLATFORM FEE
          *
          * Actual database row:
@@ -353,6 +281,70 @@ export default function CartScreen() {
       unsubscribe();
     };
   }, []);
+
+  // Load customer-visible vendor coordinates after the cart has hydrated.
+  // The cart can initially be empty while AsyncStorage restores it; checkout
+  // already uses this SECURITY DEFINER RPC to avoid vendor_profiles RLS gaps.
+  const cartVendorId = cartItems[0]?.vendor_id
+    ? String(cartItems[0].vendor_id)
+    : null;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadVendorBillingContext() {
+      setVendorLocation(null);
+      setVendorPlanName('free');
+      if (!cartVendorId) return;
+
+      const [{ data: locationRows, error: locationError }, { data: vendorSub, error: vendorSubError }] = await Promise.all([
+        supabase.rpc('get_customer_store_locations', {
+          p_vendor_ids: [cartVendorId],
+        }),
+        supabase
+          .from('subscriptions')
+          .select('plan_name, status')
+          .eq('vendor_id', cartVendorId)
+          .eq('status', 'active')
+          .order('end_date', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (cancelled) return;
+
+      if (locationError) {
+        console.error('Error loading customer-visible store location:', locationError);
+      } else {
+        const vendorLocationRow = (locationRows || []).find(
+          (row: any) => String(row.vendor_id) === cartVendorId
+        );
+        if (
+          vendorLocationRow?.latitude !== null &&
+          vendorLocationRow?.latitude !== undefined &&
+          vendorLocationRow?.longitude !== null &&
+          vendorLocationRow?.longitude !== undefined
+        ) {
+          setVendorLocation({
+            latitude: Number(vendorLocationRow.latitude),
+            longitude: Number(vendorLocationRow.longitude),
+          });
+        }
+      }
+
+      if (vendorSubError) {
+        console.error('Error loading vendor subscription:', vendorSubError);
+      }
+      setVendorPlanName(vendorSub?.plan_name
+        ? String(vendorSub.plan_name).toLowerCase()
+        : 'free');
+    }
+
+    loadVendorBillingContext();
+    return () => {
+      cancelled = true;
+    };
+  }, [cartVendorId]);
 
   /*
    * BILLING CALCULATION
@@ -809,9 +801,11 @@ export default function CartScreen() {
                         styles.freeText,
                     ]}
                   >
-                    {deliveryFee === 0
-                      ? 'FREE'
-                      : `₹${deliveryFee}`}
+                    {distance === null
+                      ? '—'
+                      : deliveryFee === 0
+                        ? 'FREE'
+                        : `₹${deliveryFee}`}
                   </Text>
                 </View>
 
