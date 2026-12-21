@@ -1,6 +1,6 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import "../global.css";
@@ -15,6 +15,7 @@ export default function RootLayout() {
   const [session, setSession] = useState<any>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
   const [isCustomerVerified, setIsCustomerVerified] = useState(false);
+  const pushRegistrationUserRef = useRef<string | null>(null);
 
   const router = useRouter();
   const segments = useSegments();
@@ -32,6 +33,7 @@ export default function RootLayout() {
         setSession(null);
         setIsCustomerVerified(false);
         setIsAuthLoaded(true);
+        pushRegistrationUserRef.current = null;
         return;
       }
 
@@ -80,7 +82,10 @@ export default function RootLayout() {
         setSession(currentSession);
         setIsCustomerVerified(true);
         setIsAuthLoaded(true);
-        saveCustomerPushToken(currentSession.user.id);
+        if (pushRegistrationUserRef.current !== currentSession.user.id) {
+          pushRegistrationUserRef.current = currentSession.user.id;
+          void saveCustomerPushToken(currentSession.user.id);
+        }
       } catch (error) {
         console.error("Customer session validation failed:", error);
 
