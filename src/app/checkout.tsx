@@ -232,18 +232,33 @@ export default function CheckoutScreen() {
     let deliveryFee = 0;
     let totalPlatformFee = 0;
     let grandTotal = 0;
+    let gstIncluded = 0;
 
     vendorOrderGroups.forEach(group => {
       itemsTotal += Number(group.billing.itemsTotal || 0);
       deliveryFee += Number(group.billing.deliveryFee || 0);
       totalPlatformFee += Number(group.billing.platformFee || 0);
       grandTotal += Number(group.billing.grandTotal || 0);
+
+      group.items.forEach(item => {
+        const unit = String(item.quantity_unit || '').toLowerCase();
+        const conversion = unit === 'gm' || unit === 'ml' ? 0.001 : 1;
+        const quantity = item.allow_loose_quantity
+          ? Number(item.quantity || 0) * conversion
+          : Number(item.quantity || 0);
+        const itemInclusiveTotal = Number(item.price || 0) * quantity;
+        const gstRate = Number(item.gst_rate || 0);
+        if (gstRate > 0) {
+          gstIncluded += itemInclusiveTotal - itemInclusiveTotal / (1 + gstRate / 100);
+        }
+      });
     });
 
     return {
       itemsTotal,
       deliveryFee,
       platformFee: totalPlatformFee,
+      gstIncluded: Number(gstIncluded.toFixed(2)),
       grandTotal,
     };
   }, [vendorOrderGroups]);
@@ -830,11 +845,16 @@ export default function CheckoutScreen() {
       const outOfRangeGroups = vendorOrderGroups.filter(group => group.isOutOfRange);
       const unknownDistanceGroups = vendorOrderGroups.filter(group => group.distanceKm == null);
       if (outOfRangeGroups.length > 0 || unknownDistanceGroups.length > 0) {
-        const details = [
-          ...outOfRangeGroups.map(group => `${group.storeName}: ${group.distanceKm!.toFixed(1)} km away (limit ${group.deliveryRadiusKm} km)`),
-          ...unknownDistanceGroups.map(group => `${group.storeName}: distance unavailable`),
-        ].join('\n');
-        Alert.alert('Delivery unavailable', `Checkout is blocked until all stores are within their delivery radius and distance can be verified.\n\n${details}`);
+        const affectedStores = [
+          ...outOfRangeGroups.map(group => group.storeName),
+          ...unknownDistanceGroups.map(group => group.storeName),
+        ];
+        Alert.alert(
+          'Delivery unavailable',
+          affectedStores.length
+            ? `Delivery is currently unavailable for: ${affectedStores.join(', ')}. Please check the delivery address or try another store.`
+            : 'Delivery is currently unavailable for this address.'
+        );
         return;
       }
 
@@ -1736,11 +1756,6 @@ export default function CheckoutScreen() {
                     {group.storeName}
                   </Text>
 
-                  <Text style={[styles.vendorDistanceText, group.isOutOfRange && { color: '#DC2626' }]}>
-                    {group.distanceKm !== null
-                      ? `${group.distanceKm.toFixed(1)} km • ${group.isOutOfRange ? 'Out of delivery range' : `Limit ${group.deliveryRadiusKm} km`}`
-                      : 'Distance unavailable • delivery cannot be verified'}
-                  </Text>
                 </View>
 
                 {group.items.map(
@@ -1928,13 +1943,19 @@ export default function CheckoutScreen() {
             </Text>
           </View>
 
-          <Text
-            style={
-              styles.gstNotice
-            }
-          >
-            Prices shown are inclusive of
-            applicable GST.
+          {aggregateBilling.gstIncluded > 0 && (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>
+                GST included in item prices
+              </Text>
+              <Text style={styles.breakdownValue}>
+                ₹{aggregateBilling.gstIncluded.toFixed(2)}
+              </Text>
+            </View>
+          )}
+
+          <Text style={styles.gstNotice}>
+            Product prices include applicable GST.
           </Text>
 
           <View
