@@ -1,13 +1,14 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Alert, Linking, StyleSheet, View } from "react-native";
+import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import "../global.css";
 
 import AnimatedSplash from "../../src/components/AnimatedSplash";
 import FloatingFeedback from "../../src/components/FloatingFeedback";
-import { saveCustomerPushToken, stopCustomerFcmTokenRefresh } from "../lib/pushNotifications";
+import { saveCustomerPushToken, stopCustomerFcmTokenRefresh, unregisterCustomerPushToken } from "../lib/pushNotifications";
 import { supabase } from "../lib/supabase";
 
 export default function RootLayout() {
@@ -51,7 +52,9 @@ export default function RootLayout() {
             return;
           }
 
-          await supabase.auth.signOut();
+          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
+          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
+        await supabase.auth.signOut();
           if (!mounted) return;
           setSession(null);
           setIsCustomerVerified(false);
@@ -129,6 +132,46 @@ export default function RootLayout() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    let unsubscribeMessage: (() => void) | undefined;
+    let unsubscribeOpened: (() => void) | undefined;
+
+    const openNotificationTarget = (message: any) => {
+      const actionUrl = message?.data?.action_url;
+      if (!actionUrl) return;
+      if (String(actionUrl).startsWith("/")) {
+        router.push(actionUrl as any);
+      } else {
+        Linking.openURL(String(actionUrl)).catch((error) => {
+          console.warn("Unable to open notification target:", error);
+        });
+      }
+    };
+
+    try {
+      const messaging = getMessaging();
+      unsubscribeOpened = onNotificationOpenedApp(messaging, openNotificationTarget);
+      getInitialNotification(messaging).then(openNotificationTarget).catch((error) => {
+        console.warn("Unable to read initial customer notification:", error);
+      });
+      unsubscribeMessage = onMessage(messaging, (message) => {
+        const title = message.notification?.title || message.data?.title || "RivoCity";
+        const body = message.notification?.body || message.data?.body || "You have a new notification.";
+        Alert.alert(title, body, [
+          { text: "Open", onPress: () => openNotificationTarget(message) },
+          { text: "Dismiss", style: "cancel" },
+        ]);
+      });
+    } catch (error) {
+      console.warn("Customer FCM notification listeners are unavailable:", error);
+    }
+
+    return () => {
+      unsubscribeMessage?.();
+      unsubscribeOpened?.();
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!isAuthLoaded || showSplash) return;
