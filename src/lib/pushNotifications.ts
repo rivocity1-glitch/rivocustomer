@@ -3,46 +3,47 @@ import { Platform, PermissionsAndroid } from "react-native";
 import {
   AuthorizationStatus,
   getMessaging,
-  getToken,
-  onTokenRefresh,
+  onRegistered,
+  register,
   requestPermission,
+  unregister,
 } from "@react-native-firebase/messaging";
 import { supabase } from "./supabase";
 
 const APP_ID = "customer" as const;
-const TOKEN_STORAGE_KEY = "@rivocity/fcm-token/customer";
+const FID_STORAGE_KEY = "@rivocity/fcm-fid/customer";
 
-let refreshSubscription: (() => void) | null = null;
+let registrationSubscription: (() => void) | null = null;
 let activeAuthUserId: string | null = null;
 
-async function persistToken(token: string, authUserId: string): Promise<void> {
+async function persistFid(fid: string, authUserId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user?.id || session.user.id !== authUserId) {
-    throw new Error("The active session changed before the push token could be saved.");
+    throw new Error("The active session changed before the Firebase Installation ID could be saved.");
   }
 
-  const previousToken = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
-  if (previousToken && previousToken !== token) {
-    const { error: unregisterError } = await supabase.rpc("unregister_push_device_token", {
+  const previousFid = await AsyncStorage.getItem(FID_STORAGE_KEY);
+  if (previousFid && previousFid !== fid) {
+    const { error: cleanupError } = await supabase.rpc("unregister_push_device_token", {
       p_app_id: APP_ID,
-      p_token: previousToken,
+      p_token: previousFid,
     });
-    if (unregisterError) {
-      console.warn("[FCM] Previous token cleanup failed:", unregisterError.message);
-    }
+    if (cleanupError) console.warn("[FCM] Previous FID cleanup failed:", cleanupError.message);
   }
 
   const { error } = await supabase.rpc("register_push_device_token", {
     p_app_id: APP_ID,
     p_platform: Platform.OS,
-    p_token: token,
+    p_token: fid,
+    p_identifier_type: "fid",
     p_device_id: null,
   });
-
   if (error) throw error;
-  await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+  await AsyncStorage.setItem(FID_STORAGE_KEY, fid);
 }
 
+/** Request permission explicitly before starting FID-based FCM registration. */
 async function requestNotificationPermission(): Promise<boolean> {
   if (Platform.OS === "android") {
     if (Number(Platform.Version) < 33) return true;
@@ -62,8 +63,8 @@ async function requestNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * Registers this app's native FCM token with the authenticated RivoCity account.
- * Returns null when permission is denied or native Firebase is unavailable.
+ * Registers this native app instance using Firebase Installation ID (FID),
+ * then saves each FID callback against the authenticated RivoCity account.
  */
 export async function saveCustomerPushToken(authUserId: string): Promise<string | null> {
   if (!authUserId) return null;
@@ -76,48 +77,43 @@ export async function saveCustomerPushToken(authUserId: string): Promise<string 
     }
 
     const messaging = getMessaging();
-    const token = await getToken(messaging);
-    if (!token) return null;
-
-    await persistToken(token, authUserId);
-
     if (activeAuthUserId !== authUserId) {
-      refreshSubscription?.();
+      registrationSubscription?.();
       activeAuthUserId = authUserId;
-      refreshSubscription = onTokenRefresh(messaging, (nextToken) => {
-        persistToken(nextToken, authUserId).catch((error) => {
-          console.warn("[FCM] Token refresh persistence failed:", error);
+      registrationSubscription = onRegistered(messaging, (fid) => {
+        persistFid(fid, authUserId).catch((error) => {
+          console.warn("[FCM] FID persistence failed:", error);
         });
       });
     }
 
-    return token;
+    await register(messaging);
+    return await AsyncStorage.getItem(FID_STORAGE_KEY);
   } catch (error) {
-    console.warn("[FCM] Registration failed:", error);
+    console.warn("[FCM] FID registration failed:", error);
     return null;
   }
 }
 
-/**
- * Best-effort local listener cleanup. Token ownership is transferred safely
- * by register_push_device_token when another authenticated account signs in.
- */
+/** Stop the JS registration listener without unregistering the FCM installation. */
 export function stopCustomerFcmTokenRefresh(): void {
-  refreshSubscription?.();
-  refreshSubscription = null;
+  registrationSubscription?.();
+  registrationSubscription = null;
   activeAuthUserId = null;
 }
 
-/** Remove this device token while the current Supabase session is still valid. */
+/** Remove this device FID from RivoCity and unregister it from FCM before logout. */
 export async function unregisterCustomerPushToken(): Promise<void> {
-  const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
-  if (!token) return;
+  const fid = await AsyncStorage.getItem(FID_STORAGE_KEY);
+  if (fid) {
+    const { error } = await supabase.rpc("unregister_push_device_token", {
+      p_app_id: APP_ID,
+      p_token: fid,
+    });
+    if (error) throw error;
+    await AsyncStorage.removeItem(FID_STORAGE_KEY);
+  }
 
-  const { error } = await supabase.rpc("unregister_push_device_token", {
-    p_app_id: APP_ID,
-    p_token: token,
-  });
-  if (error) throw error;
-  await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+  await unregister(getMessaging());
   stopCustomerFcmTokenRefresh();
 }
