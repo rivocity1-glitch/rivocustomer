@@ -7,7 +7,7 @@ import "../global.css";
 
 import AnimatedSplash from "../../src/components/AnimatedSplash";
 import FloatingFeedback from "../../src/components/FloatingFeedback";
-import { saveCustomerPushToken } from "../lib/pushNotifications";
+import { saveCustomerPushToken, stopCustomerFcmTokenRefresh } from "../lib/pushNotifications";
 import { supabase } from "../lib/supabase";
 
 export default function RootLayout() {
@@ -115,6 +115,7 @@ export default function RootLayout() {
       }
 
       if (event === "SIGNED_OUT") {
+        stopCustomerFcmTokenRefresh();
         if (!mounted) return;
         setSession(null);
         setIsCustomerVerified(false);
@@ -124,6 +125,7 @@ export default function RootLayout() {
 
     return () => {
       mounted = false;
+      stopCustomerFcmTokenRefresh();
       subscription.unsubscribe();
     };
   }, []);
