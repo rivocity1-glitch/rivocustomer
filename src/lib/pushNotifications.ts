@@ -107,3 +107,17 @@ export function stopCustomerFcmTokenRefresh(): void {
   refreshSubscription = null;
   activeAuthUserId = null;
 }
+
+/** Remove this device token while the current Supabase session is still valid. */
+export async function unregisterCustomerPushToken(): Promise<void> {
+  const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!token) return;
+
+  const { error } = await supabase.rpc("unregister_push_device_token", {
+    p_app_id: APP_ID,
+    p_token: token,
+  });
+  if (error) throw error;
+  await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+  stopCustomerFcmTokenRefresh();
+}
