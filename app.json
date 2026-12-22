@@ -19,34 +19,24 @@
         "backgroundColor": "#16A34A"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 3
+      "versionCode": 3,
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      "@react-native-firebase/app",
       [
-        "expo-splash-screen",
+        "@react-native-firebase/messaging",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#16A34A"
-        }
-      ],
-      "expo-font",
-      "expo-image",
-      "expo-status-bar",
-      "expo-web-browser",
-      "expo-asset",
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/images/notification-icon.png",
-          "color": "#16A34A",
-          "defaultChannel": "default"
+          "android": {
+            "notificationIcon": "./assets/images/notification-icon.png",
+            "notificationColor": "#2ECC71"
+          }
         }
       ]
     ],
