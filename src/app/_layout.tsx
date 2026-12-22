@@ -53,8 +53,7 @@ export default function RootLayout() {
           }
 
           try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
-          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
-        await supabase.auth.signOut();
+          await supabase.auth.signOut();
           if (!mounted) return;
           setSession(null);
           setIsCustomerVerified(false);
@@ -71,6 +70,7 @@ export default function RootLayout() {
           }
 
           console.warn("Authenticated user has no Rivo customer record.");
+          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
           await supabase.auth.signOut();
           if (!mounted) return;
           setSession(null);
@@ -94,6 +94,7 @@ export default function RootLayout() {
           return;
         }
 
+        try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
         await supabase.auth.signOut();
         if (!mounted) return;
         setSession(null);
