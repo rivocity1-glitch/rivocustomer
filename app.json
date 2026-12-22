@@ -8,6 +8,7 @@
     "scheme": "rivocustomer",
     "userInterfaceStyle": "automatic",
     "owner": "rivo.ved",
+    "newArchEnabled": true,
     "ios": {
       "icon": "./assets/images/icon.png"
     },
@@ -35,7 +36,7 @@
         {
           "android": {
             "notificationIcon": "./assets/images/notification-icon.png",
-            "notificationColor": "#2ECC71"
+            "notificationColor": "#16A34A"
           }
         }
       ],
