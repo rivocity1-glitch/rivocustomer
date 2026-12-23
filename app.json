@@ -8,6 +8,7 @@
     "scheme": "rivocustomer",
     "userInterfaceStyle": "automatic",
     "owner": "rivo.ved",
+    "newArchEnabled": true,
     "ios": {
       "icon": "./assets/images/icon.png"
     },
@@ -19,13 +20,27 @@
         "backgroundColor": "#16A34A"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 3
+      "versionCode": 3,
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "@react-native-firebase/app",
+      [
+        "@react-native-firebase/messaging",
+        {
+          "android": {
+            "notificationIcon": "./assets/images/notification-icon.png",
+            "notificationColor": "#16A34A"
+          },
+          "installationIdEnabled": true
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
@@ -40,15 +55,7 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-asset",
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/images/notification-icon.png",
-          "color": "#16A34A",
-          "defaultChannel": "default"
-        }
-      ]
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

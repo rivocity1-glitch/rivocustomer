@@ -1,13 +1,14 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Alert, Linking, StyleSheet, View } from "react-native";
+import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import "../global.css";
 
 import AnimatedSplash from "../../src/components/AnimatedSplash";
 import FloatingFeedback from "../../src/components/FloatingFeedback";
-import { saveCustomerPushToken } from "../lib/pushNotifications";
+import { saveCustomerPushToken, stopCustomerFcmTokenRefresh, unregisterCustomerPushToken } from "../lib/pushNotifications";
 import { supabase } from "../lib/supabase";
 
 export default function RootLayout() {
@@ -51,6 +52,7 @@ export default function RootLayout() {
             return;
           }
 
+          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
           await supabase.auth.signOut();
           if (!mounted) return;
           setSession(null);
@@ -68,6 +70,7 @@ export default function RootLayout() {
           }
 
           console.warn("Authenticated user has no Rivo customer record.");
+          try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
           await supabase.auth.signOut();
           if (!mounted) return;
           setSession(null);
@@ -91,6 +94,7 @@ export default function RootLayout() {
           return;
         }
 
+        try { await unregisterCustomerPushToken(); } catch (pushCleanupError) { console.warn("Customer push-token cleanup failed:", pushCleanupError); }
         await supabase.auth.signOut();
         if (!mounted) return;
         setSession(null);
@@ -115,6 +119,7 @@ export default function RootLayout() {
       }
 
       if (event === "SIGNED_OUT") {
+        stopCustomerFcmTokenRefresh();
         if (!mounted) return;
         setSession(null);
         setIsCustomerVerified(false);
@@ -124,9 +129,52 @@ export default function RootLayout() {
 
     return () => {
       mounted = false;
+      stopCustomerFcmTokenRefresh();
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    let unsubscribeMessage: (() => void) | undefined;
+    let unsubscribeOpened: (() => void) | undefined;
+
+    const openNotificationTarget = (message: any) => {
+      const actionUrl = message?.data?.action_url;
+      if (typeof actionUrl !== "string" || !actionUrl) return;
+      if (actionUrl.startsWith("/")) {
+        router.push(actionUrl as any);
+      } else {
+        Linking.openURL(actionUrl).catch((error) => {
+          console.warn("Unable to open notification target:", error);
+        });
+      }
+    };
+
+    try {
+      const messaging = getMessaging();
+      unsubscribeOpened = onNotificationOpenedApp(messaging, openNotificationTarget);
+      getInitialNotification(messaging).then(openNotificationTarget).catch((error) => {
+        console.warn("Unable to read initial customer notification:", error);
+      });
+      unsubscribeMessage = onMessage(messaging, (message) => {
+        const rawTitle = message.notification?.title || message.data?.title;
+        const rawBody = message.notification?.body || message.data?.body;
+        const title = typeof rawTitle === "string" ? rawTitle : "RivoCity";
+        const body = typeof rawBody === "string" ? rawBody : "You have a new notification.";
+        Alert.alert(title, body, [
+          { text: "Open", onPress: () => openNotificationTarget(message) },
+          { text: "Dismiss", style: "cancel" },
+        ]);
+      });
+    } catch (error) {
+      console.warn("Customer FCM notification listeners are unavailable:", error);
+    }
+
+    return () => {
+      unsubscribeMessage?.();
+      unsubscribeOpened?.();
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!isAuthLoaded || showSplash) return;

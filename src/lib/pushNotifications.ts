@@ -1,126 +1,119 @@
-import Constants from 'expo-constants';
-import * as Device from 'expo-device';
-import { Platform } from 'react-native';
-import { supabase } from './supabase';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform, PermissionsAndroid } from "react-native";
+import {
+  AuthorizationStatus,
+  getMessaging,
+  onRegistered,
+  register,
+  requestPermission,
+  unregister,
+} from "@react-native-firebase/messaging";
+import { supabase } from "./supabase";
 
-// Safely lazy-load expo-notifications to prevent Expo Go / SDK 53+ module evaluation crashes
-let Notifications: typeof import('expo-notifications') | null = null;
-try {
-  Notifications = require('expo-notifications');
+const APP_ID = "customer" as const;
+const FID_STORAGE_KEY = "@rivocity/fcm-fid/customer";
 
-  // Configure handler only if Notifications module successfully loads
-  Notifications?.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
+let registrationSubscription: (() => void) | null = null;
+let activeAuthUserId: string | null = null;
+
+async function persistFid(fid: string, authUserId: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user?.id || session.user.id !== authUserId) {
+    throw new Error("The active session changed before the Firebase Installation ID could be saved.");
+  }
+
+  const previousFid = await AsyncStorage.getItem(FID_STORAGE_KEY);
+  if (previousFid && previousFid !== fid) {
+    const { error: cleanupError } = await supabase.rpc("unregister_push_device_token", {
+      p_app_id: APP_ID,
+      p_token: previousFid,
+    });
+    if (cleanupError) console.warn("[FCM] Previous FID cleanup failed:", cleanupError.message);
+  }
+
+  const { error } = await supabase.rpc("register_push_device_token", {
+    p_app_id: APP_ID,
+    p_platform: Platform.OS,
+    p_token: fid,
+    p_identifier_type: "fid",
+    p_device_id: null,
   });
-} catch (e) {
-  console.warn('[PushToken] expo-notifications could not be initialized natively (e.g., running in Expo Go).');
+  if (error) throw error;
+
+  await AsyncStorage.setItem(FID_STORAGE_KEY, fid);
+}
+
+/** Request permission explicitly before starting FID-based FCM registration. */
+async function requestNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === "android") {
+    if (Number(Platform.Version) < 33) return true;
+    const result = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    );
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  }
+
+  if (Platform.OS === "ios") {
+    const status = await requestPermission(getMessaging());
+    return status === AuthorizationStatus.AUTHORIZED ||
+      status === AuthorizationStatus.PROVISIONAL;
+  }
+
+  return false;
 }
 
 /**
- * Generates an Expo Push Token and updates the customer record in Supabase
+ * Registers this native app instance using Firebase Installation ID (FID),
+ * then saves each FID callback against the authenticated RivoCity account.
  */
 export async function saveCustomerPushToken(authUserId: string): Promise<string | null> {
-  console.log('[PushToken] Starting registration for Auth User ID:', authUserId);
-
-  if (!Notifications) {
-    console.warn('[PushToken] Notifications module not available in this environment. Skipping.');
-    return null;
-  }
-
-  // 1. Ensure code runs on a physical device
-  if (!Device.isDevice) {
-    console.warn('[PushToken] Must use a physical device for push notifications. Skipping.');
-    return null;
-  }
+  if (!authUserId) return null;
 
   try {
-    // 2. Set Android Notification Channel
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'Default Notifications',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#22CC71',
+    const permitted = await requestNotificationPermission();
+    if (!permitted) {
+      console.info("[FCM] Notification permission was not granted.");
+      return null;
+    }
+
+    const messaging = getMessaging();
+    if (activeAuthUserId !== authUserId) {
+      registrationSubscription?.();
+      activeAuthUserId = authUserId;
+      registrationSubscription = onRegistered(messaging, (fid) => {
+        persistFid(fid, authUserId).catch((error) => {
+          console.warn("[FCM] FID persistence failed:", error);
+        });
       });
-      console.log('[PushToken] Android Notification Channel "default" initialized.');
     }
 
-    // 3. Permissions Check & Request
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    console.log('[PushToken] Initial Permission Status:', existingStatus);
-
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync({
-        ios: {
-          allowAlert: true,
-          allowBadge: true,
-          allowSound: true,
-        },
-      });
-      finalStatus = status;
-      console.log('[PushToken] Updated Permission Status:', finalStatus);
-    }
-
-    if (finalStatus !== 'granted') {
-      console.warn('[PushToken] Push notification permission denied by user.');
-      return null;
-    }
-
-    // 4. Resolve Project ID for EAS / Development Builds
-    const projectId =
-      Constants?.expoConfig?.extra?.eas?.projectId ??
-      Constants?.easConfig?.projectId;
-
-    console.log('[PushToken] Resolved EAS Project ID:', projectId);
-
-    // 5. Generate Expo Push Token
-    const pushTokenData = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined
-    );
-
-    const token = pushTokenData?.data;
-    console.log('[PushToken] Generated Expo Push Token:', token);
-
-    if (!token) {
-      console.error('[PushToken] Received empty token from Expo.');
-      return null;
-    }
-
-    // 6. Update Customer Record in Supabase
-    const { data: updateData, error: updateError } = await supabase
-      .from('customers')
-      .update({ expo_push_token: token })
-      .eq('auth_user_id', authUserId)
-      .select();
-
-    if (updateError) {
-      console.error('[PushToken] Supabase Update Error:', updateError);
-      return null;
-    }
-
-    console.log('[PushToken] Supabase Update Result:', updateData);
-
-    if (!updateData || updateData.length === 0) {
-      console.warn(
-        '[PushToken] No customer record matched auth_user_id:',
-        authUserId,
-        '. Token not persisted.'
-      );
-    } else {
-      console.log('[PushToken] Token successfully saved to database!');
-    }
-
-    return token;
-  } catch (err) {
-    console.error('[PushToken] Exception occurred during registration:', err);
+    await register(messaging);
+    return await AsyncStorage.getItem(FID_STORAGE_KEY);
+  } catch (error) {
+    console.warn("[FCM] FID registration failed:", error);
     return null;
   }
+}
+
+/** Stop the JS registration listener without unregistering the FCM installation. */
+export function stopCustomerFcmTokenRefresh(): void {
+  registrationSubscription?.();
+  registrationSubscription = null;
+  activeAuthUserId = null;
+}
+
+/** Remove this device FID from RivoCity and unregister it from FCM before logout. */
+export async function unregisterCustomerPushToken(): Promise<void> {
+  const fid = await AsyncStorage.getItem(FID_STORAGE_KEY);
+  if (fid) {
+    const { error } = await supabase.rpc("unregister_push_device_token", {
+      p_app_id: APP_ID,
+      p_token: fid,
+    });
+    if (error) throw error;
+    await AsyncStorage.removeItem(FID_STORAGE_KEY);
+  }
+
+  await unregister(getMessaging());
+  stopCustomerFcmTokenRefresh();
 }
