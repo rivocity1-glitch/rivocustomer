@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { unregisterCustomerPushToken } from '../lib/pushNotifications';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -118,6 +119,11 @@ export default function ProfileScreen() {
           text: 'Log Out',
           style: 'destructive',
           onPress: async () => {
+            try {
+              await unregisterCustomerPushToken();
+            } catch (pushCleanupError) {
+              console.warn('Customer push-token cleanup failed:', pushCleanupError);
+            }
             await supabase.auth.signOut();
             router.replace('/login');
           },

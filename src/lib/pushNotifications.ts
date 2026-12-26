@@ -4,8 +4,10 @@ import {
   AuthorizationStatus,
   getMessaging,
   onRegistered,
+  onUnregistered,
   register,
   requestPermission,
+  setBackgroundMessageHandler,
   unregister,
 } from "@react-native-firebase/messaging";
 import { supabase } from "./supabase";
@@ -13,8 +15,56 @@ import { supabase } from "./supabase";
 const APP_ID = "customer" as const;
 const FID_STORAGE_KEY = "@rivocity/fcm-fid/customer";
 
+export type RivoNotificationPayload = {
+  notificationId: string | null;
+  title: string;
+  body: string;
+  type: string;
+  referenceId: string | null;
+  actionUrl: string | null;
+};
+
 let registrationSubscription: (() => void) | null = null;
+let unregistrationSubscription: (() => void) | null = null;
 let activeAuthUserId: string | null = null;
+let registrationInFlight: Promise<string | null> | null = null;
+let registeredForUserId: string | null = null;
+let backgroundHandlerRegistered = false;
+
+export function extractCustomerNotificationPayload(message: any): RivoNotificationPayload {
+  const data = message?.data || {};
+  const rawTitle = message?.notification?.title || data.title;
+  const rawBody = message?.notification?.body || data.body;
+  const rawActionUrl = typeof data.action_url === "string" ? data.action_url.trim() : "";
+
+  return {
+    notificationId: typeof data.notification_id === "string" && data.notification_id ? data.notification_id : null,
+    title: typeof rawTitle === "string" && rawTitle.trim() ? rawTitle.trim() : "RivoCity",
+    body: typeof rawBody === "string" && rawBody.trim() ? rawBody.trim() : "You have a new notification.",
+    type: typeof data.type === "string" && data.type ? data.type : "general",
+    referenceId: typeof data.reference_id === "string" && data.reference_id ? data.reference_id : null,
+    actionUrl: isSafeActionUrl(rawActionUrl) ? rawActionUrl : null,
+  };
+}
+
+export function isSafeActionUrl(actionUrl: string): boolean {
+  if (!actionUrl) return false;
+  if (actionUrl.startsWith("/") && !actionUrl.startsWith("//")) return true;
+  return actionUrl.startsWith("https://") || actionUrl.startsWith("http://");
+}
+
+export function ensureCustomerBackgroundHandler(): void {
+  if (backgroundHandlerRegistered) return;
+  try {
+    setBackgroundMessageHandler(getMessaging(), async () => {
+      // OS displays notification payloads automatically; data-only background
+      // payloads are acknowledged here without crashing the headless task.
+    });
+    backgroundHandlerRegistered = true;
+  } catch (error) {
+    console.warn("[FCM] Background message handler registration failed:", error);
+  }
+}
 
 async function persistFid(fid: string, authUserId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -41,6 +91,23 @@ async function persistFid(fid: string, authUserId: string): Promise<void> {
   if (error) throw error;
 
   await AsyncStorage.setItem(FID_STORAGE_KEY, fid);
+  registeredForUserId = authUserId;
+}
+
+async function removeFid(fid: string): Promise<void> {
+  const { error } = await supabase.rpc("unregister_push_device_token", {
+    p_app_id: APP_ID,
+    p_token: fid,
+  });
+  if (error) {
+    console.warn("[FCM] FID cleanup failed:", error.message);
+  }
+
+  const stored = await AsyncStorage.getItem(FID_STORAGE_KEY);
+  if (!fid || stored === fid) {
+    await AsyncStorage.removeItem(FID_STORAGE_KEY);
+  }
+  registeredForUserId = null;
 }
 
 /** Request permission explicitly before starting FID-based FCM registration. */
@@ -68,52 +135,80 @@ async function requestNotificationPermission(): Promise<boolean> {
  */
 export async function saveCustomerPushToken(authUserId: string): Promise<string | null> {
   if (!authUserId) return null;
-
-  try {
-    const permitted = await requestNotificationPermission();
-    if (!permitted) {
-      console.info("[FCM] Notification permission was not granted.");
-      return null;
-    }
-
-    const messaging = getMessaging();
-    if (activeAuthUserId !== authUserId) {
-      registrationSubscription?.();
-      activeAuthUserId = authUserId;
-      registrationSubscription = onRegistered(messaging, (fid) => {
-        persistFid(fid, authUserId).catch((error) => {
-          console.warn("[FCM] FID persistence failed:", error);
-        });
-      });
-    }
-
-    await register(messaging);
+  if (registeredForUserId === authUserId && activeAuthUserId === authUserId) {
     return await AsyncStorage.getItem(FID_STORAGE_KEY);
-  } catch (error) {
-    console.warn("[FCM] FID registration failed:", error);
-    return null;
   }
+  if (registrationInFlight) {
+    return await registrationInFlight;
+  }
+
+  registrationInFlight = (async () => {
+    try {
+      const permitted = await requestNotificationPermission();
+      if (!permitted) {
+        console.info("[FCM] Notification permission was not granted.");
+        return null;
+      }
+
+      const messaging = getMessaging();
+      if (activeAuthUserId !== authUserId) {
+        registrationSubscription?.();
+        unregistrationSubscription?.();
+        activeAuthUserId = authUserId;
+        registrationSubscription = onRegistered(messaging, (fid) => {
+          persistFid(fid, authUserId).catch((error) => {
+            console.warn("[FCM] FID persistence failed:", error);
+          });
+        });
+        unregistrationSubscription = onUnregistered(messaging, (fid) => {
+          removeFid(fid).catch((error) => {
+            console.warn("[FCM] FID unregistration cleanup failed:", error);
+          });
+        });
+      }
+
+      await register(messaging);
+      return await AsyncStorage.getItem(FID_STORAGE_KEY);
+    } catch (error) {
+      console.warn("[FCM] FID registration failed:", error);
+      return null;
+    } finally {
+      registrationInFlight = null;
+    }
+  })();
+
+  return await registrationInFlight;
 }
 
-/** Stop the JS registration listener without unregistering the FCM installation. */
+/** Stop the JS registration listeners without unregistering the FCM installation. */
 export function stopCustomerFcmTokenRefresh(): void {
   registrationSubscription?.();
   registrationSubscription = null;
+  unregistrationSubscription?.();
+  unregistrationSubscription = null;
   activeAuthUserId = null;
+  registeredForUserId = null;
 }
 
 /** Remove this device FID from RivoCity and unregister it from FCM before logout. */
 export async function unregisterCustomerPushToken(): Promise<void> {
-  const fid = await AsyncStorage.getItem(FID_STORAGE_KEY);
-  if (fid) {
-    const { error } = await supabase.rpc("unregister_push_device_token", {
-      p_app_id: APP_ID,
-      p_token: fid,
-    });
-    if (error) throw error;
-    await AsyncStorage.removeItem(FID_STORAGE_KEY);
-  }
+  try {
+    const fid = await AsyncStorage.getItem(FID_STORAGE_KEY);
+    if (fid) {
+      const { error } = await supabase.rpc("unregister_push_device_token", {
+        p_app_id: APP_ID,
+        p_token: fid,
+      });
+      if (error) console.warn("[FCM] Remote FID removal failed:", error.message);
+    }
 
-  await unregister(getMessaging());
-  stopCustomerFcmTokenRefresh();
+    try {
+      await unregister(getMessaging());
+    } catch (error) {
+      console.warn("[FCM] Native unregister failed:", error);
+    }
+  } finally {
+    await AsyncStorage.removeItem(FID_STORAGE_KEY).catch(() => {});
+    stopCustomerFcmTokenRefresh();
+  }
 }
