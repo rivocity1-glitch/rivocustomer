@@ -47,7 +47,7 @@ interface OrderDetails {
   cancelled_by: string | null;
   cancel_reason: string | null;
   cancelled_at: string | null;
-  vendors: {
+  vendor: {
     shop_name: string;
     phone?: string;
   } | null;
@@ -150,7 +150,7 @@ export default function OrderTrackingScreen() {
           cancelled_by,
           cancel_reason,
           cancelled_at,
-          vendors ( shop_name, phone ),
+          vendor:vendors!orders_vendor_fk ( shop_name, phone ),
           customer_addresses ( address_line1, address_line2, landmark, city, state, pin_code ),
           order_items (
             id,
@@ -243,8 +243,8 @@ export default function OrderTrackingScreen() {
   };
 
   const handleCallStore = () => {
-    if (order?.vendors?.phone) {
-      Linking.openURL(`tel:${order.vendors.phone}`);
+    if (order?.vendor?.phone) {
+      Linking.openURL(`tel:${order.vendor.phone}`);
     } else {
       Alert.alert("Notice", "Store phone number unavailable.");
     }
@@ -608,7 +608,7 @@ export default function OrderTrackingScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.merchantCardPreTitle}>Store</Text>
-                <Text style={styles.merchantCardName}>{order.vendors?.shop_name || 'Rivo Store Hub'}</Text>
+                <Text style={styles.merchantCardName}>{order.vendor?.shop_name?.trim() || 'Store'}</Text>
               </View>
               <TouchableOpacity 
                 style={styles.merchantCallInlineButton} 
