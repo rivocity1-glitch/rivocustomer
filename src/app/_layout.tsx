@@ -18,11 +18,28 @@ import {
 } from "../lib/pushNotifications";
 import { supabase } from "../lib/supabase";
 
+function parseAuthParams(url: string): Record<string, string> {
+  const hash = url.includes("#") ? url.split("#")[1] : "";
+  const query = url.includes("?") ? url.split("?")[1].split("#")[0] : "";
+  const raw = [query, hash].filter(Boolean).join("&");
+  const params: Record<string, string> = {};
+  raw.split("&").forEach((part) => {
+    if (!part) return;
+    const [rawKey, ...rawValue] = part.split("=");
+    if (!rawKey) return;
+    params[decodeURIComponent(rawKey)] = decodeURIComponent(
+      rawValue.join("=").replace(/\+/g, " ")
+    );
+  });
+  return params;
+}
+
 export default function RootLayout() {
   const [showSplash, setShowSplash] = useState(true);
   const [session, setSession] = useState<any>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
   const [isCustomerVerified, setIsCustomerVerified] = useState(false);
+  const isRecoveringPasswordRef = useRef(false);
 
   const router = useRouter();
   const segments = useSegments();
@@ -32,6 +49,63 @@ export default function RootLayout() {
 
   useEffect(() => {
     let mounted = true;
+
+    const handleRecoveryDeepLink = async (url: string | null) => {
+      if (!url || !url.includes("reset-password")) return;
+      const params = parseAuthParams(url);
+
+      if (params.error) {
+        isRecoveringPasswordRef.current = true;
+        router.replace("/reset-password?recoveryError=expired" as any);
+        return;
+      }
+
+      if (params.code) {
+        isRecoveringPasswordRef.current = true;
+        const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+        if (exchangeError || !data.session) {
+          router.replace("/reset-password?recoveryError=expired" as any);
+          return;
+        }
+        if (mounted) {
+          setSession(data.session);
+          setIsAuthLoaded(true);
+          router.replace("/reset-password" as any);
+        }
+        return;
+      }
+
+      if (params.access_token && params.refresh_token) {
+        isRecoveringPasswordRef.current = true;
+        const { data, error: sessionError } = await supabase.auth.setSession({
+          access_token: params.access_token,
+          refresh_token: params.refresh_token,
+        });
+        if (sessionError || !data.session) {
+          router.replace("/reset-password?recoveryError=expired" as any);
+          return;
+        }
+        if (mounted) {
+          setSession(data.session);
+          setIsAuthLoaded(true);
+          router.replace("/reset-password" as any);
+        }
+        return;
+      }
+
+      isRecoveringPasswordRef.current = true;
+      router.replace("/reset-password?recoveryError=expired" as any);
+    };
+
+    Linking.getInitialURL()
+      .then(handleRecoveryDeepLink)
+      .catch((error) => console.warn("Initial customer auth deep link error:", error));
+
+    const linkSubscription = Linking.addEventListener("url", ({ url }) => {
+      handleRecoveryDeepLink(url).catch((error) =>
+        console.warn("Customer auth deep link error:", error)
+      );
+    });
 
     const validateCustomerSession = async (
       currentSession: any,
@@ -119,15 +193,31 @@ export default function RootLayout() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      if (event === "PASSWORD_RECOVERY") {
+        isRecoveringPasswordRef.current = true;
+        if (!mounted) return;
+        setSession(currentSession);
+        setIsAuthLoaded(true);
+        router.replace("/reset-password" as any);
+        return;
+      }
+
       if (
         event === "SIGNED_IN" ||
         event === "TOKEN_REFRESHED" ||
         event === "INITIAL_SESSION"
       ) {
+        if (isRecoveringPasswordRef.current) {
+          if (!mounted) return;
+          setSession(currentSession);
+          setIsAuthLoaded(true);
+          return;
+        }
         validateCustomerSession(currentSession);
       }
 
       if (event === "SIGNED_OUT") {
+        isRecoveringPasswordRef.current = false;
         stopCustomerFcmTokenRefresh();
         if (!mounted) return;
         setSession(null);
@@ -138,6 +228,7 @@ export default function RootLayout() {
 
     return () => {
       mounted = false;
+      linkSubscription.remove();
       stopCustomerFcmTokenRefresh();
       subscription.unsubscribe();
     };
@@ -221,16 +312,23 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isAuthLoaded || showSplash) return;
 
+    const inResetPassword = segments[0] === "reset-password";
     const inAuthGroup =
       segments[0] === "login" ||
-      segments[0] === "register";
+      segments[0] === "register" ||
+      segments[0] === "forgot-password" ||
+      inResetPassword;
+
+    if (inResetPassword) {
+      return;
+    }
 
     if (!session || !isCustomerVerified) {
       if (!inAuthGroup) router.replace("/login");
       return;
     }
 
-    if (session && isCustomerVerified && inAuthGroup) {
+    if (session && isCustomerVerified && inAuthGroup && !isRecoveringPasswordRef.current) {
       router.replace("/");
     }
   }, [session, isCustomerVerified, isAuthLoaded, showSplash, segments]);
@@ -243,6 +341,8 @@ export default function RootLayout() {
     Boolean(session && isCustomerVerified) &&
     segments[0] !== "login" &&
     segments[0] !== "register" &&
+    segments[0] !== "forgot-password" &&
+    segments[0] !== "reset-password" &&
     segments[0] !== "support-lite";
 
   return (

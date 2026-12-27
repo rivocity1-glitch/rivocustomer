@@ -681,12 +681,7 @@ export default function LoginScreen() {
 
                   <TouchableOpacity
                     style={styles.forgotPasswordButton}
-                    onPress={() => {
-                      Alert.alert(
-                        'Reset Password',
-                        'Password reset is not configured yet. Use Login with OTP to access your account.'
-                      );
-                    }}
+                    onPress={() => router.push('/forgot-password')}
                     disabled={loading}
                   >
                     <Text
