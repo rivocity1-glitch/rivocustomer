@@ -1,6 +1,6 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, View } from "react-native";
 import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,21 +8,104 @@ import "../global.css";
 
 import AnimatedSplash from "../../src/components/AnimatedSplash";
 import FloatingFeedback from "../../src/components/FloatingFeedback";
-import { saveCustomerPushToken, stopCustomerFcmTokenRefresh, unregisterCustomerPushToken } from "../lib/pushNotifications";
+import {
+  ensureCustomerBackgroundHandler,
+  extractCustomerNotificationPayload,
+  isSafeActionUrl,
+  saveCustomerPushToken,
+  stopCustomerFcmTokenRefresh,
+  unregisterCustomerPushToken,
+} from "../lib/pushNotifications";
 import { supabase } from "../lib/supabase";
+
+function parseAuthParams(url: string): Record<string, string> {
+  const hash = url.includes("#") ? url.split("#")[1] : "";
+  const query = url.includes("?") ? url.split("?")[1].split("#")[0] : "";
+  const raw = [query, hash].filter(Boolean).join("&");
+  const params: Record<string, string> = {};
+  raw.split("&").forEach((part) => {
+    if (!part) return;
+    const [rawKey, ...rawValue] = part.split("=");
+    if (!rawKey) return;
+    params[decodeURIComponent(rawKey)] = decodeURIComponent(
+      rawValue.join("=").replace(/\+/g, " ")
+    );
+  });
+  return params;
+}
 
 export default function RootLayout() {
   const [showSplash, setShowSplash] = useState(true);
   const [session, setSession] = useState<any>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
   const [isCustomerVerified, setIsCustomerVerified] = useState(false);
+  const isRecoveringPasswordRef = useRef(false);
 
   const router = useRouter();
   const segments = useSegments();
   const insets = useSafeAreaInsets();
+  const pendingActionUrlRef = useRef<string | null>(null);
+  const lastForegroundNotificationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
+
+    const handleRecoveryDeepLink = async (url: string | null) => {
+      if (!url || !url.includes("reset-password")) return;
+      const params = parseAuthParams(url);
+
+      if (params.error) {
+        isRecoveringPasswordRef.current = true;
+        router.replace("/reset-password?recoveryError=expired" as any);
+        return;
+      }
+
+      if (params.code) {
+        isRecoveringPasswordRef.current = true;
+        const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+        if (exchangeError || !data.session) {
+          router.replace("/reset-password?recoveryError=expired" as any);
+          return;
+        }
+        if (mounted) {
+          setSession(data.session);
+          setIsAuthLoaded(true);
+          router.replace("/reset-password" as any);
+        }
+        return;
+      }
+
+      if (params.access_token && params.refresh_token) {
+        isRecoveringPasswordRef.current = true;
+        const { data, error: sessionError } = await supabase.auth.setSession({
+          access_token: params.access_token,
+          refresh_token: params.refresh_token,
+        });
+        if (sessionError || !data.session) {
+          router.replace("/reset-password?recoveryError=expired" as any);
+          return;
+        }
+        if (mounted) {
+          setSession(data.session);
+          setIsAuthLoaded(true);
+          router.replace("/reset-password" as any);
+        }
+        return;
+      }
+
+      isRecoveringPasswordRef.current = true;
+      router.replace("/reset-password?recoveryError=expired" as any);
+    };
+
+    Linking.getInitialURL()
+      .then(handleRecoveryDeepLink)
+      .catch((error) => console.warn("Initial customer auth deep link error:", error));
+
+    const linkSubscription = Linking.addEventListener("url", ({ url }) => {
+      handleRecoveryDeepLink(url).catch((error) =>
+        console.warn("Customer auth deep link error:", error)
+      );
+    });
 
     const validateCustomerSession = async (
       currentSession: any,
@@ -110,15 +193,31 @@ export default function RootLayout() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      if (event === "PASSWORD_RECOVERY") {
+        isRecoveringPasswordRef.current = true;
+        if (!mounted) return;
+        setSession(currentSession);
+        setIsAuthLoaded(true);
+        router.replace("/reset-password" as any);
+        return;
+      }
+
       if (
         event === "SIGNED_IN" ||
         event === "TOKEN_REFRESHED" ||
         event === "INITIAL_SESSION"
       ) {
+        if (isRecoveringPasswordRef.current) {
+          if (!mounted) return;
+          setSession(currentSession);
+          setIsAuthLoaded(true);
+          return;
+        }
         validateCustomerSession(currentSession);
       }
 
       if (event === "SIGNED_OUT") {
+        isRecoveringPasswordRef.current = false;
         stopCustomerFcmTokenRefresh();
         if (!mounted) return;
         setSession(null);
@@ -129,6 +228,7 @@ export default function RootLayout() {
 
     return () => {
       mounted = false;
+      linkSubscription.remove();
       stopCustomerFcmTokenRefresh();
       subscription.unsubscribe();
     };
@@ -138,9 +238,8 @@ export default function RootLayout() {
     let unsubscribeMessage: (() => void) | undefined;
     let unsubscribeOpened: (() => void) | undefined;
 
-    const openNotificationTarget = (message: any) => {
-      const actionUrl = message?.data?.action_url;
-      if (typeof actionUrl !== "string" || !actionUrl) return;
+    const navigateToActionUrl = (actionUrl: string | null) => {
+      if (!actionUrl || !isSafeActionUrl(actionUrl)) return;
       if (actionUrl.startsWith("/")) {
         router.push(actionUrl as any);
       } else {
@@ -150,21 +249,41 @@ export default function RootLayout() {
       }
     };
 
+    const openNotificationTarget = (message: any) => {
+      const payload = extractCustomerNotificationPayload(message);
+      if (!payload.actionUrl) return;
+      navigateToActionUrl(payload.actionUrl);
+    };
+
     try {
+      ensureCustomerBackgroundHandler();
       const messaging = getMessaging();
       unsubscribeOpened = onNotificationOpenedApp(messaging, openNotificationTarget);
-      getInitialNotification(messaging).then(openNotificationTarget).catch((error) => {
+      getInitialNotification(messaging).then((message) => {
+        if (!message) return;
+        const payload = extractCustomerNotificationPayload(message);
+        if (payload.actionUrl) {
+          pendingActionUrlRef.current = payload.actionUrl;
+        }
+      }).catch((error) => {
         console.warn("Unable to read initial customer notification:", error);
       });
       unsubscribeMessage = onMessage(messaging, (message) => {
-        const rawTitle = message.notification?.title || message.data?.title;
-        const rawBody = message.notification?.body || message.data?.body;
-        const title = typeof rawTitle === "string" ? rawTitle : "RivoCity";
-        const body = typeof rawBody === "string" ? rawBody : "You have a new notification.";
-        Alert.alert(title, body, [
-          { text: "Open", onPress: () => openNotificationTarget(message) },
-          { text: "Dismiss", style: "cancel" },
-        ]);
+        const payload = extractCustomerNotificationPayload(message);
+        if (
+          payload.notificationId &&
+          lastForegroundNotificationIdRef.current === payload.notificationId
+        ) {
+          return;
+        }
+        lastForegroundNotificationIdRef.current = payload.notificationId;
+        const buttons = payload.actionUrl
+          ? [
+              { text: "Open", onPress: () => navigateToActionUrl(payload.actionUrl) },
+              { text: "Dismiss", style: "cancel" as const },
+            ]
+          : [{ text: "OK", style: "cancel" as const }];
+        Alert.alert(payload.title, payload.body, buttons);
       });
     } catch (error) {
       console.warn("Customer FCM notification listeners are unavailable:", error);
@@ -177,18 +296,39 @@ export default function RootLayout() {
   }, [router]);
 
   useEffect(() => {
+    if (!isAuthLoaded || showSplash || !session || !isCustomerVerified) return;
+    const pendingUrl = pendingActionUrlRef.current;
+    if (!pendingUrl) return;
+    pendingActionUrlRef.current = null;
+    if (pendingUrl.startsWith("/")) {
+      router.push(pendingUrl as any);
+    } else if (isSafeActionUrl(pendingUrl)) {
+      Linking.openURL(pendingUrl).catch((error) => {
+        console.warn("Unable to open deferred notification target:", error);
+      });
+    }
+  }, [isAuthLoaded, showSplash, session, isCustomerVerified, router]);
+
+  useEffect(() => {
     if (!isAuthLoaded || showSplash) return;
 
+    const inResetPassword = segments[0] === "reset-password";
     const inAuthGroup =
       segments[0] === "login" ||
-      segments[0] === "register";
+      segments[0] === "register" ||
+      segments[0] === "forgot-password" ||
+      inResetPassword;
+
+    if (inResetPassword) {
+      return;
+    }
 
     if (!session || !isCustomerVerified) {
       if (!inAuthGroup) router.replace("/login");
       return;
     }
 
-    if (session && isCustomerVerified && inAuthGroup) {
+    if (session && isCustomerVerified && inAuthGroup && !isRecoveringPasswordRef.current) {
       router.replace("/");
     }
   }, [session, isCustomerVerified, isAuthLoaded, showSplash, segments]);
@@ -201,6 +341,8 @@ export default function RootLayout() {
     Boolean(session && isCustomerVerified) &&
     segments[0] !== "login" &&
     segments[0] !== "register" &&
+    segments[0] !== "forgot-password" &&
+    segments[0] !== "reset-password" &&
     segments[0] !== "support-lite";
 
   return (
