@@ -16,6 +16,7 @@ import {
 
 import { cart, CartItem, clearCart } from '../lib/cart';
 import { supabase } from '../lib/supabase';
+import { UpiQrPaymentModal } from '../components/UpiQrPaymentModal';
 import { calculateBilling, DeliveryConfig } from '../utils/billing';
 import { calculateDistance } from '../utils/distance';
 
@@ -88,6 +89,10 @@ export default function CheckoutScreen() {
   const [createdOrders, setCreatedOrders] = useState<
     CreatedVendorOrderSummary[] | null
   >(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'COD' | 'UPI_QR'>('COD');
+  const [upiModalVisible, setUpiModalVisible] = useState(false);
+  const [lastUpiTxnRef, setLastUpiTxnRef] = useState<string | null>(null);
+  const placeOrderLockRef = useRef(false);
 
   const [platformFee, setPlatformFee] = useState(0);
   const [deliveryConfig, setDeliveryConfig] =
@@ -190,7 +195,7 @@ export default function CheckoutScreen() {
 
       const billing = calculateBilling({
         cartItems: items,
-        distanceKm: distanceKm ?? 0,
+        distanceKm,
         platformFee,
         commissionPercent,
         deliveryConfig,
@@ -769,10 +774,11 @@ export default function CheckoutScreen() {
    * PLACE MULTI-VENDOR ORDER
    */
   async function placeOrder() {
-    if (isPlacingOrder) {
+    if (isPlacingOrder || placeOrderLockRef.current) {
       return;
     }
 
+    placeOrderLockRef.current = true;
     try {
       setIsPlacingOrder(true);
 
@@ -1093,7 +1099,7 @@ export default function CheckoutScreen() {
               delivery_fee: deliveryFee,
               platform_fee: configuredPlatformFee,
               total_amount: totalAmount,
-              payment_method: 'COD',
+              payment_method: selectedPaymentMethod,
               delivery_code: deliveryOtp,
               delivery_distance_km: vendorDistance,
               actual_distance_km: vendorDistance,
@@ -1150,6 +1156,9 @@ export default function CheckoutScreen() {
       setCreatedOrders(
         createdOrderSummaries
       );
+      if (selectedPaymentMethod === 'UPI_QR') {
+        setUpiModalVisible(true);
+      }
     } catch (error: any) {
       console.error(
         'Error placing multi-vendor order:',
@@ -1162,6 +1171,7 @@ export default function CheckoutScreen() {
           'Could not complete checkout. Please try again.'
       );
     } finally {
+      placeOrderLockRef.current = false;
       setIsPlacingOrder(false);
     }
   }
@@ -1810,16 +1820,14 @@ export default function CheckoutScreen() {
                         }
                       >
                         ₹
-                        {(
-                          Number(
-                            item.price ||
-                              0
-                          ) *
-                          Number(
-                            item.quantity ||
-                              0
-                          )
-                        ).toFixed(2)}
+                        {(() => {
+                          const unit = String(item.quantity_unit || '').toLowerCase();
+                          const conversion = unit === 'gm' || unit === 'ml' ? 0.001 : 1;
+                          const multiplier = item.allow_loose_quantity
+                            ? Number(item.quantity || 0) * conversion
+                            : Number(item.quantity || 0);
+                          return (Number(item.price || 0) * multiplier).toFixed(2);
+                        })()}
                       </Text>
                     </View>
                   )
@@ -1998,14 +2006,18 @@ export default function CheckoutScreen() {
             Payment Method
           </Text>
 
-          <View
-            style={
-              styles.paymentOptionSelected
-            }
+          <Pressable
+            onPress={() => setSelectedPaymentMethod('COD')}
+            style={[
+              styles.paymentOptionSelected,
+              selectedPaymentMethod !== 'COD' && styles.paymentOptionUnselected,
+            ]}
           >
             <View
               style={
-                styles.radioFilled
+                selectedPaymentMethod === 'COD'
+                  ? styles.radioFilled
+                  : styles.radioEmpty
               }
             />
 
@@ -2031,7 +2043,46 @@ export default function CheckoutScreen() {
                 your order is delivered.
               </Text>
             </View>
-          </View>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setSelectedPaymentMethod('UPI_QR')}
+            style={[
+              styles.paymentOptionSelected,
+              selectedPaymentMethod !== 'UPI_QR' && styles.paymentOptionUnselected,
+              { marginTop: 10 },
+            ]}
+          >
+            <View
+              style={
+                selectedPaymentMethod === 'UPI_QR'
+                  ? styles.radioFilled
+                  : styles.radioEmpty
+              }
+            />
+
+            <View
+              style={
+                styles.paymentTextWrapper
+              }
+            >
+              <Text
+                style={
+                  styles.paymentMethodNameText
+                }
+              >
+                UPI QR Payment
+              </Text>
+
+              <Text
+                style={
+                  styles.paymentMethodSubtitleText
+                }
+              >
+                Scan a dynamic QR for the exact payable amount via Google Pay, PhonePe, or Paytm.
+              </Text>
+            </View>
+          </Pressable>
 
           <View
             style={
@@ -2043,16 +2094,9 @@ export default function CheckoutScreen() {
                 styles.noticeCardBody
               }
             >
-              We're currently working on
-              bringing online payments to
-              RivoCity.
-              {'\n\n'}
-              For now, you can safely place
-              your order using Cash on
-              Delivery.
-              {'\n\n'}
-              Thank you for understanding
-              and for using RivoCity.
+              {selectedPaymentMethod === 'UPI_QR'
+                ? 'A unique UPI QR code with your exact order total will open immediately after placing the order.\n\nSecurity note: Automated bank verification is not yet connected. Orders paid via UPI QR remain marked pending until verified by RivoCity.'
+                : 'Pay Cash on Delivery directly to the rider, or switch to UPI QR Payment above to scan a dynamic payment code.'}
             </Text>
           </View>
         </View>
@@ -2137,7 +2181,7 @@ export default function CheckoutScreen() {
       {/* SUCCESS MODAL */}
       <Modal
         visible={
-          createdOrders !== null
+          createdOrders !== null && !upiModalVisible
         }
         animationType="none"
         transparent
@@ -2299,7 +2343,9 @@ export default function CheckoutScreen() {
                           styles.metaCardValue
                         }
                       >
-                        Cash on Delivery
+                        {selectedPaymentMethod === 'UPI_QR'
+                          ? `UPI QR (Pending Verification${lastUpiTxnRef ? ` · ${lastUpiTxnRef}` : ''})`
+                          : 'Cash on Delivery'}
                       </Text>
                     </View>
 
@@ -2405,6 +2451,22 @@ export default function CheckoutScreen() {
           </Animated.View>
         </View>
       </Modal>
+
+      <UpiQrPaymentModal
+        visible={upiModalVisible && Boolean(createdOrders?.length)}
+        orders={(createdOrders || []).map((o) => ({
+          orderNumber: o.orderNumber,
+          amount: o.totalAmount,
+          storeName: o.storeName,
+        }))}
+        onDonePendingVerification={(txnRef) => {
+          setLastUpiTxnRef(txnRef);
+          setUpiModalVisible(false);
+        }}
+        onCancel={() => {
+          setUpiModalVisible(false);
+        }}
+      />
     </View>
   );
 }
@@ -3151,5 +3213,21 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 13,
     fontWeight: '600',
+  },
+
+  paymentOptionUnselected: {
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+
+  radioEmpty: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    marginRight: 12,
+    marginTop: 2,
   },
 });
