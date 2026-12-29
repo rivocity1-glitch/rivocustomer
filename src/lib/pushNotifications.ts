@@ -1,15 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform, PermissionsAndroid } from "react-native";
-import {
-  AuthorizationStatus,
-  getMessaging,
-  onRegistered,
-  onUnregistered,
-  register,
-  requestPermission,
-  setBackgroundMessageHandler,
-  unregister,
-} from "@react-native-firebase/messaging";
 import { supabase } from "./supabase";
 
 const APP_ID = "customer" as const;
@@ -53,16 +43,17 @@ export function isSafeActionUrl(actionUrl: string): boolean {
   return actionUrl.startsWith("https://") || actionUrl.startsWith("http://");
 }
 
-export function ensureCustomerBackgroundHandler(): void {
+export async function ensureCustomerBackgroundHandler(): Promise<void> {
   if (backgroundHandlerRegistered) return;
   try {
-    setBackgroundMessageHandler(getMessaging(), async () => {
+    const messagingModule = await import("@react-native-firebase/messaging");
+    messagingModule.setBackgroundMessageHandler(messagingModule.getMessaging(), async () => {
       // OS displays notification payloads automatically; data-only background
       // payloads are acknowledged here without crashing the headless task.
     });
     backgroundHandlerRegistered = true;
   } catch (error) {
-    console.warn("[FCM] Background message handler registration failed:", error);
+    console.warn("[FCM] Background message handler registration failed; native Firebase may be absent from this build:", error);
   }
 }
 
@@ -121,9 +112,10 @@ async function requestNotificationPermission(): Promise<boolean> {
   }
 
   if (Platform.OS === "ios") {
-    const status = await requestPermission(getMessaging());
-    return status === AuthorizationStatus.AUTHORIZED ||
-      status === AuthorizationStatus.PROVISIONAL;
+    const messagingModule = await import("@react-native-firebase/messaging");
+    const status = await messagingModule.requestPermission(messagingModule.getMessaging());
+    return status === messagingModule.AuthorizationStatus.AUTHORIZED ||
+      status === messagingModule.AuthorizationStatus.PROVISIONAL;
   }
 
   return false;
@@ -150,24 +142,25 @@ export async function saveCustomerPushToken(authUserId: string): Promise<string 
         return null;
       }
 
-      const messaging = getMessaging();
+      const messagingModule = await import("@react-native-firebase/messaging");
+      const messaging = messagingModule.getMessaging();
       if (activeAuthUserId !== authUserId) {
         registrationSubscription?.();
         unregistrationSubscription?.();
         activeAuthUserId = authUserId;
-        registrationSubscription = onRegistered(messaging, (fid) => {
+        registrationSubscription = messagingModule.onRegistered(messaging, (fid) => {
           persistFid(fid, authUserId).catch((error) => {
             console.warn("[FCM] FID persistence failed:", error);
           });
         });
-        unregistrationSubscription = onUnregistered(messaging, (fid) => {
+        unregistrationSubscription = messagingModule.onUnregistered(messaging, (fid) => {
           removeFid(fid).catch((error) => {
             console.warn("[FCM] FID unregistration cleanup failed:", error);
           });
         });
       }
 
-      await register(messaging);
+      await messagingModule.register(messaging);
       return await AsyncStorage.getItem(FID_STORAGE_KEY);
     } catch (error) {
       console.warn("[FCM] FID registration failed:", error);
@@ -203,7 +196,8 @@ export async function unregisterCustomerPushToken(): Promise<void> {
     }
 
     try {
-      await unregister(getMessaging());
+      const messagingModule = await import("@react-native-firebase/messaging");
+      await messagingModule.unregister(messagingModule.getMessaging());
     } catch (error) {
       console.warn("[FCM] Native unregister failed:", error);
     }
