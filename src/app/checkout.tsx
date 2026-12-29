@@ -88,6 +88,7 @@ export default function CheckoutScreen() {
   const [createdOrders, setCreatedOrders] = useState<
     CreatedVendorOrderSummary[] | null
   >(null);
+  const placeOrderLockRef = useRef(false);
 
   const [platformFee, setPlatformFee] = useState(0);
   const [deliveryConfig, setDeliveryConfig] =
@@ -190,7 +191,7 @@ export default function CheckoutScreen() {
 
       const billing = calculateBilling({
         cartItems: items,
-        distanceKm: distanceKm ?? 0,
+        distanceKm,
         platformFee,
         commissionPercent,
         deliveryConfig,
@@ -769,10 +770,11 @@ export default function CheckoutScreen() {
    * PLACE MULTI-VENDOR ORDER
    */
   async function placeOrder() {
-    if (isPlacingOrder) {
+    if (isPlacingOrder || placeOrderLockRef.current) {
       return;
     }
 
+    placeOrderLockRef.current = true;
     try {
       setIsPlacingOrder(true);
 
@@ -1162,6 +1164,7 @@ export default function CheckoutScreen() {
           'Could not complete checkout. Please try again.'
       );
     } finally {
+      placeOrderLockRef.current = false;
       setIsPlacingOrder(false);
     }
   }
@@ -1810,16 +1813,14 @@ export default function CheckoutScreen() {
                         }
                       >
                         ₹
-                        {(
-                          Number(
-                            item.price ||
-                              0
-                          ) *
-                          Number(
-                            item.quantity ||
-                              0
-                          )
-                        ).toFixed(2)}
+                        {(() => {
+                          const unit = String(item.quantity_unit || '').toLowerCase();
+                          const conversion = unit === 'gm' || unit === 'ml' ? 0.001 : 1;
+                          const multiplier = item.allow_loose_quantity
+                            ? Number(item.quantity || 0) * conversion
+                            : Number(item.quantity || 0);
+                          return (Number(item.price || 0) * multiplier).toFixed(2);
+                        })()}
                       </Text>
                     </View>
                   )
@@ -2027,8 +2028,7 @@ export default function CheckoutScreen() {
                   styles.paymentMethodSubtitleText
                 }
               >
-                Pay cash to the rider when
-                your order is delivered.
+                Pay cash or scan the rider&apos;s dynamic UPI QR when your order is delivered.
               </Text>
             </View>
           </View>
@@ -2043,16 +2043,9 @@ export default function CheckoutScreen() {
                 styles.noticeCardBody
               }
             >
-              We're currently working on
-              bringing online payments to
-              RivoCity.
+              All orders are placed as Cash on Delivery (COD).
               {'\n\n'}
-              For now, you can safely place
-              your order using Cash on
-              Delivery.
-              {'\n\n'}
-              Thank you for understanding
-              and for using RivoCity.
+              At delivery, you can pay the rider in cash or by scanning the dynamic RivoCity UPI QR code shown on the rider&apos;s app.
             </Text>
           </View>
         </View>
