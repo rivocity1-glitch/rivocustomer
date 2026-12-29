@@ -4,7 +4,7 @@
   "version": "1.0.2",
   "private": true,
   "scripts": {
-    "start": "expo start",
+    "start": "expo start --dev-client --port 8081",
     "start:dev": "expo start --dev-client --port 8081",
     "start:clear": "expo start --dev-client --port 8081 --clear",
     "reset-project": "node ./scripts/reset-project.js",
