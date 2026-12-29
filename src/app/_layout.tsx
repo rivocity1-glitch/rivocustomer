@@ -2,7 +2,6 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, View } from "react-native";
-import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import "../global.css";
 
@@ -235,6 +234,7 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     let unsubscribeMessage: (() => void) | undefined;
     let unsubscribeOpened: (() => void) | undefined;
 
@@ -244,52 +244,57 @@ export default function RootLayout() {
         router.push(actionUrl as any);
       } else {
         Linking.openURL(actionUrl).catch((error) => {
-          console.warn("Unable to open notification target:", error);
+          console.warn("Customer notification target could not be opened:", error);
         });
       }
     };
 
     const openNotificationTarget = (message: any) => {
       const payload = extractCustomerNotificationPayload(message);
-      if (!payload.actionUrl) return;
-      navigateToActionUrl(payload.actionUrl);
+      if (payload.actionUrl) navigateToActionUrl(payload.actionUrl);
     };
 
-    try {
-      ensureCustomerBackgroundHandler();
-      const messaging = getMessaging();
-      unsubscribeOpened = onNotificationOpenedApp(messaging, openNotificationTarget);
-      getInitialNotification(messaging).then((message) => {
-        if (!message) return;
-        const payload = extractCustomerNotificationPayload(message);
-        if (payload.actionUrl) {
-          pendingActionUrlRef.current = payload.actionUrl;
-        }
-      }).catch((error) => {
-        console.warn("Unable to read initial customer notification:", error);
-      });
-      unsubscribeMessage = onMessage(messaging, (message) => {
-        const payload = extractCustomerNotificationPayload(message);
-        if (
-          payload.notificationId &&
-          lastForegroundNotificationIdRef.current === payload.notificationId
-        ) {
-          return;
-        }
-        lastForegroundNotificationIdRef.current = payload.notificationId;
-        const buttons = payload.actionUrl
-          ? [
-              { text: "Open", onPress: () => navigateToActionUrl(payload.actionUrl) },
-              { text: "Dismiss", style: "cancel" as const },
-            ]
-          : [{ text: "OK", style: "cancel" as const }];
-        Alert.alert(payload.title, payload.body, buttons);
-      });
-    } catch (error) {
-      console.warn("Customer FCM notification listeners are unavailable:", error);
-    }
+    const initializeMessaging = async () => {
+      try {
+        // Load the native Firebase module after the JS application has mounted.
+        // A stale/incompatible development client must not prevent Expo Router
+        // from evaluating the application's route tree.
+        const messagingModule = await import("@react-native-firebase/messaging");
+        if (!active) return;
+
+        await ensureCustomerBackgroundHandler();
+        const messaging = messagingModule.getMessaging();
+        unsubscribeOpened = messagingModule.onNotificationOpenedApp(messaging, openNotificationTarget);
+
+        messagingModule.getInitialNotification(messaging).then((message) => {
+          if (!active || !message) return;
+          const payload = extractCustomerNotificationPayload(message);
+          if (payload.actionUrl) pendingActionUrlRef.current = payload.actionUrl;
+        }).catch((error) => {
+          console.warn("Customer initial notification could not be read:", error);
+        });
+
+        unsubscribeMessage = messagingModule.onMessage(messaging, (message) => {
+          const payload = extractCustomerNotificationPayload(message);
+          if (payload.notificationId && lastForegroundNotificationIdRef.current === payload.notificationId) return;
+          lastForegroundNotificationIdRef.current = payload.notificationId;
+          const buttons = payload.actionUrl
+            ? [
+                { text: "Open", onPress: () => navigateToActionUrl(payload.actionUrl) },
+                { text: "Dismiss", style: "cancel" as const },
+              ]
+            : [{ text: "OK", style: "cancel" as const }];
+          Alert.alert(payload.title, payload.body, buttons);
+        });
+      } catch (error) {
+        console.warn("[FCM] Customer native messaging is unavailable in this build. Rebuild the native app after verifying Firebase autolinking:", error);
+      }
+    };
+
+    void initializeMessaging();
 
     return () => {
+      active = false;
       unsubscribeMessage?.();
       unsubscribeOpened?.();
     };
