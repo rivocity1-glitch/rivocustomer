@@ -306,57 +306,6 @@ export default function LoginScreen() {
     setLoading(true);
 
     try {
-      // Confirm customer exists before sending OTP.
-      const {
-        data: registeredEmail,
-        error: customerLookupError,
-      } = await supabase.rpc(
-        'get_customer_auth_email_by_email',
-        {
-          p_email: cleanEmail,
-        }
-      );
-
-      if (customerLookupError) {
-        if (
-          customerLookupError.message?.includes(
-            'FetchError'
-          ) ||
-          customerLookupError.message?.includes(
-            'UnknownHostException'
-          ) ||
-          customerLookupError.name ===
-            'AuthRetryableFetchError'
-        ) {
-          throw new Error(
-            'Network error. Unable to reach server. Check your internet connection.'
-          );
-        }
-
-        throw new Error(
-          'Unable to verify this email address. Please try again.'
-        );
-      }
-
-      if (!registeredEmail) {
-        Alert.alert(
-          'Account Not Found',
-          'No Rivo customer account is registered with this email address. Please register first.',
-          [
-            {
-              text: 'Cancel',
-              style: 'cancel',
-            },
-            {
-              text: 'Register Now',
-              onPress: () => router.push('/register'),
-            },
-          ]
-        );
-
-        return;
-      }
-
       const { error: otpError } =
         await supabase.auth.signInWithOtp({
           email: cleanEmail,
@@ -367,6 +316,24 @@ export default function LoginScreen() {
         });
 
       if (otpError) {
+        if (/signups not allowed/i.test(otpError.message || '')) {
+          Alert.alert(
+            'Account Not Found',
+            'No Rivo customer account is registered with this email address. Please register first.',
+            [
+              {
+                text: 'Cancel',
+                style: 'cancel',
+              },
+              {
+                text: 'Register Now',
+                onPress: () => router.push('/register'),
+              },
+            ]
+          );
+          return;
+        }
+
         throw otpError;
       }
 
