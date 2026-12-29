@@ -81,13 +81,29 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
-def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file("key.properties")
-
-if (!keystorePropertiesFile.exists()) {
-    throw new GradleException("Customer release keystore configuration missing: android/key.properties")
+def customerSigningDir = new File("D:/RIVOCITY/_SIGNING")
+def customerKeystoreFile = new File(customerSigningDir, "customer-upload.jks")
+def customerExternalPropsFile = new File(customerSigningDir, "customer-key.properties")
+def customerLocalPropsFile = rootProject.file("key.properties")
+def customerSigningProps = new Properties()
+if (customerExternalPropsFile.exists()) {
+    customerExternalPropsFile.withInputStream { customerSigningProps.load(it) }
+} else if (customerLocalPropsFile.exists()) {
+    customerLocalPropsFile.withInputStream { customerSigningProps.load(it) }
 }
-keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+def customerStorePassword = System.getenv("RIVO_CUSTOMER_STORE_PASSWORD") ?: customerSigningProps.getProperty("storePassword")
+def customerKeyPassword = System.getenv("RIVO_CUSTOMER_KEY_PASSWORD") ?: customerSigningProps.getProperty("keyPassword")
+def isCustomerReleaseRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+if (isCustomerReleaseRequested) {
+    if (!customerKeystoreFile.exists()) {
+        throw new GradleException("Customer permanent upload keystore missing: ${customerKeystoreFile.absolutePath}")
+    }
+    if (!customerStorePassword || !customerKeyPassword) {
+        throw new GradleException(
+            "Customer release signing credentials missing. Provide RIVO_CUSTOMER_STORE_PASSWORD and RIVO_CUSTOMER_KEY_PASSWORD environment variables or run D:\\RIVOCITY\\_SIGNING\\build-and-verify-release-aabs.ps1 interactively."
+        )
+    }
+}
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -112,21 +128,24 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
-        release {
-            storeFile file(keystoreProperties['storeFile'])
-            storePassword keystoreProperties['storePassword']
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
+        if (customerKeystoreFile.exists() && customerStorePassword && customerKeyPassword) {
+            release {
+                storeFile customerKeystoreFile
+                storePassword customerStorePassword
+                keyAlias 'customer-upload'
+                keyPassword customerKeyPassword
+            }
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Permanent upload signing only — never falls back to debug signing.
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
@@ -196,3 +215,4 @@ dependencies {
 }
 
 apply plugin: 'com.google.gms.google-services'
+

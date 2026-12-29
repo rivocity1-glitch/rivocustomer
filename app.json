@@ -1,71 +1,72 @@
-{
-  "expo": {
-    "name": "RivoCity",
-    "slug": "rivocustomer",
-    "version": "1.0.2",
-    "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "rivocustomer",
-    "userInterfaceStyle": "automatic",
-    "owner": "rivo.ved",
-    "newArchEnabled": true,
-    "ios": {
-      "icon": "./assets/images/icon.png"
-    },
-    "android": {
-      "package": "com.rivo.city.customer",
-      "googleServicesFile": "./google-services.json",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#16A34A"
-      },
-      "predictiveBackGestureEnabled": false,
-      "versionCode": 3,
-      "permissions": [
-        "POST_NOTIFICATIONS"
-      ]
-    },
-    "web": {
-      "output": "static",
-      "favicon": "./assets/images/favicon.png"
-    },
-    "plugins": [
-      "@react-native-firebase/app",
-      [
-        "@react-native-firebase/messaging",
-        {
-          "android": {
-            "notificationIcon": "./assets/images/notification-icon.png",
-            "notificationColor": "#16A34A"
-          },
-          "installationIdEnabled": true
-        }
-      ],
-      "expo-router",
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#16A34A"
-        }
-      ],
-      "expo-font",
-      "expo-image",
-      "expo-status-bar",
-      "expo-web-browser",
-      "expo-asset"
-    ],
-    "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
-    },
-    "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "8cad37bd-9ebb-457c-96bb-0c4fcc5e2925"
-      }
-    }
-  }
+﻿{
+    "expo":  {
+                 "name":  "RivoCity",
+                 "slug":  "rivocustomer",
+                 "version":  "1.0.2",
+                 "orientation":  "portrait",
+                 "icon":  "./assets/images/icon.png",
+                 "scheme":  "rivocustomer",
+                 "userInterfaceStyle":  "automatic",
+                 "owner":  "rivo.ved",
+                 "ios":  {
+                             "icon":  "./assets/images/icon.png"
+                         },
+                 "android":  {
+                                 "package":  "com.rivo.city.customer",
+                                 "googleServicesFile":  "./google-services.json",
+                                 "adaptiveIcon":  {
+                                                      "foregroundImage":  "./assets/images/adaptive-icon.png",
+                                                      "backgroundColor":  "#16A34A"
+                                                  },
+                                 "predictiveBackGestureEnabled":  false,
+                                 "versionCode":  3,
+                                 "permissions":  [
+                                                     "POST_NOTIFICATIONS"
+                                                 ]
+                             },
+                 "web":  {
+                             "output":  "static",
+                             "favicon":  "./assets/images/favicon.png"
+                         },
+                 "plugins":  [
+                                 "@react-native-firebase/app",
+                                 [
+                                     "@react-native-firebase/messaging",
+                                     {
+                                         "android":  {
+                                                         "notificationIcon":  "./assets/images/notification-icon.png",
+                                                         "notificationColor":  "#16A34A"
+                                                     },
+                                         "installationIdEnabled":  true
+                                     }
+                                 ],
+                                 "expo-router",
+                                 [
+                                     "expo-splash-screen",
+                                     {
+                                         "image":  "./assets/images/splash-icon.png",
+                                         "imageWidth":  200,
+                                         "resizeMode":  "contain",
+                                         "backgroundColor":  "#16A34A"
+                                     }
+                                 ],
+                                 "expo-font",
+                                 "expo-image",
+                                 "expo-status-bar",
+                                 "expo-web-browser",
+                                 "expo-asset"
+                             ],
+                 "experiments":  {
+                                     "typedRoutes":  true,
+                                     "reactCompiler":  true
+                                 },
+                 "extra":  {
+                               "router":  {
+
+                                          },
+                               "eas":  {
+                                           "projectId":  "8cad37bd-9ebb-457c-96bb-0c4fcc5e2925"
+                                       }
+                           }
+             }
 }

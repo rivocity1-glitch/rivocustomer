@@ -1,19 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform, PermissionsAndroid } from "react-native";
-import {
-  AuthorizationStatus,
-  getMessaging,
-  onRegistered,
-  onUnregistered,
-  register,
-  requestPermission,
-  setBackgroundMessageHandler,
-  unregister,
-} from "@react-native-firebase/messaging";
+import Constants from "expo-constants";
+import { Platform, PermissionsAndroid, TurboModuleRegistry } from "react-native";
+import type { RemoteMessage } from "@react-native-firebase/messaging";
 import { supabase } from "./supabase";
 
 const APP_ID = "customer" as const;
 const FID_STORAGE_KEY = "@rivocity/fcm-fid/customer";
+const REQUIRED_TURBO_MODULES = ["NativeRNFBTurboApp", "NativeRNFBTurboMessaging"] as const;
+
+type FirebaseMessagingModule = typeof import("@react-native-firebase/messaging");
 
 export type RivoNotificationPayload = {
   notificationId: string | null;
@@ -24,12 +19,93 @@ export type RivoNotificationPayload = {
   actionUrl: string | null;
 };
 
+export type FirebaseMessagingAvailability = {
+  available: boolean;
+  reason: string | null;
+};
+
+let cachedMessagingModule: FirebaseMessagingModule | null | undefined;
+let unavailableReason: string | null = null;
+let unavailableLogged = false;
+
 let registrationSubscription: (() => void) | null = null;
 let unregistrationSubscription: (() => void) | null = null;
 let activeAuthUserId: string | null = null;
 let registrationInFlight: Promise<string | null> | null = null;
 let registeredForUserId: string | null = null;
 let backgroundHandlerRegistered = false;
+
+function reportFirebaseUnavailable(reason: string): void {
+  unavailableReason = reason;
+  if (!unavailableLogged) {
+    unavailableLogged = true;
+    console.error(`[FCM][Customer] ${reason}`);
+  }
+}
+
+/**
+ * Lazily resolves @react-native-firebase/messaging only after confirming that
+ * the required TurboModules exist in the running native binary.
+ *
+ * This prevents RNFBNativeEventEmitter's top-level constructor from throwing
+ * during module evaluation (which otherwise crashes _layout.tsx and breaks
+ * Expo Router route loading) while keeping genuine registration failures
+ * clearly observable in logs.
+ */
+function getFirebaseMessagingModule(): FirebaseMessagingModule | null {
+  if (cachedMessagingModule !== undefined) {
+    return cachedMessagingModule;
+  }
+
+  if (Platform.OS !== "android" && Platform.OS !== "ios") {
+    cachedMessagingModule = null;
+    unavailableReason = `Firebase Messaging native module is unsupported on platform "${Platform.OS}".`;
+    return null;
+  }
+
+  const missingModules = REQUIRED_TURBO_MODULES.filter((name) => {
+    try {
+      return !TurboModuleRegistry.get(name);
+    } catch {
+      return true;
+    }
+  });
+
+  if (missingModules.length > 0) {
+    const executionEnv = Constants.executionEnvironment ?? "unknown";
+    reportFirebaseUnavailable(
+      `Missing native module(s): ${missingModules.join(", ")} (executionEnvironment=${executionEnv}). ` +
+        `Ensure this app is running in a RivoCity Customer dev-client/release build with @react-native-firebase/app & messaging compiled in (not Expo Go), ` +
+        `and that Metro is serving the Customer bundle on port 8081.`,
+    );
+    cachedMessagingModule = null;
+    return null;
+  }
+
+  try {
+    // Dynamic require avoids top-level evaluation of RNFBNativeEventEmitter when native modules are absent.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("@react-native-firebase/messaging") as FirebaseMessagingModule;
+    cachedMessagingModule = mod;
+    unavailableReason = null;
+    return mod;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    reportFirebaseUnavailable(
+      `Failed to initialize @react-native-firebase/messaging: ${message}`,
+    );
+    cachedMessagingModule = null;
+    return null;
+  }
+}
+
+export function getFirebaseMessagingAvailability(): FirebaseMessagingAvailability {
+  const mod = getFirebaseMessagingModule();
+  return {
+    available: mod !== null,
+    reason: mod !== null ? null : unavailableReason,
+  };
+}
 
 export function extractCustomerNotificationPayload(message: any): RivoNotificationPayload {
   const data = message?.data || {};
@@ -55,15 +131,65 @@ export function isSafeActionUrl(actionUrl: string): boolean {
 
 export function ensureCustomerBackgroundHandler(): void {
   if (backgroundHandlerRegistered) return;
+  const messagingModule = getFirebaseMessagingModule();
+  if (!messagingModule) return;
+
   try {
-    setBackgroundMessageHandler(getMessaging(), async () => {
+    messagingModule.setBackgroundMessageHandler(messagingModule.getMessaging(), async () => {
       // OS displays notification payloads automatically; data-only background
       // payloads are acknowledged here without crashing the headless task.
     });
     backgroundHandlerRegistered = true;
   } catch (error) {
-    console.warn("[FCM] Background message handler registration failed:", error);
+    console.warn("[FCM][Customer] Background message handler registration failed:", error);
   }
+}
+
+export type CustomerNotificationListenerHandlers = {
+  onForegroundMessage: (message: RemoteMessage) => void;
+  onInitialNotification: (message: RemoteMessage) => void;
+  onNotificationOpened: (message: RemoteMessage) => void;
+};
+
+/**
+ * Registers background, foreground, initial, and notification-open listeners
+ * only when the native Firebase Messaging TurboModules are registered.
+ */
+export function attachCustomerNotificationListeners(
+  handlers: CustomerNotificationListenerHandlers,
+): () => void {
+  const messagingModule = getFirebaseMessagingModule();
+  if (!messagingModule) {
+    return () => {};
+  }
+
+  let unsubscribeMessage: (() => void) | undefined;
+  let unsubscribeOpened: (() => void) | undefined;
+
+  try {
+    ensureCustomerBackgroundHandler();
+    const messaging = messagingModule.getMessaging();
+    unsubscribeOpened = messagingModule.onNotificationOpenedApp(
+      messaging,
+      handlers.onNotificationOpened,
+    );
+    messagingModule
+      .getInitialNotification(messaging)
+      .then((message) => {
+        if (message) handlers.onInitialNotification(message);
+      })
+      .catch((error) => {
+        console.warn("[FCM][Customer] Unable to read initial customer notification:", error);
+      });
+    unsubscribeMessage = messagingModule.onMessage(messaging, handlers.onForegroundMessage);
+  } catch (error) {
+    console.error("[FCM][Customer] Notification listener setup failed:", error);
+  }
+
+  return () => {
+    unsubscribeMessage?.();
+    unsubscribeOpened?.();
+  };
 }
 
 async function persistFid(fid: string, authUserId: string): Promise<void> {
@@ -78,7 +204,7 @@ async function persistFid(fid: string, authUserId: string): Promise<void> {
       p_app_id: APP_ID,
       p_token: previousFid,
     });
-    if (cleanupError) console.warn("[FCM] Previous FID cleanup failed:", cleanupError.message);
+    if (cleanupError) console.warn("[FCM][Customer] Previous FID cleanup failed:", cleanupError.message);
   }
 
   const { error } = await supabase.rpc("register_push_device_token", {
@@ -100,7 +226,7 @@ async function removeFid(fid: string): Promise<void> {
     p_token: fid,
   });
   if (error) {
-    console.warn("[FCM] FID cleanup failed:", error.message);
+    console.warn("[FCM][Customer] FID cleanup failed:", error.message);
   }
 
   const stored = await AsyncStorage.getItem(FID_STORAGE_KEY);
@@ -111,7 +237,9 @@ async function removeFid(fid: string): Promise<void> {
 }
 
 /** Request permission explicitly before starting FID-based FCM registration. */
-async function requestNotificationPermission(): Promise<boolean> {
+async function requestNotificationPermission(
+  messagingModule: FirebaseMessagingModule,
+): Promise<boolean> {
   if (Platform.OS === "android") {
     if (Number(Platform.Version) < 33) return true;
     const result = await PermissionsAndroid.request(
@@ -121,9 +249,11 @@ async function requestNotificationPermission(): Promise<boolean> {
   }
 
   if (Platform.OS === "ios") {
-    const status = await requestPermission(getMessaging());
-    return status === AuthorizationStatus.AUTHORIZED ||
-      status === AuthorizationStatus.PROVISIONAL;
+    const status = await messagingModule.requestPermission(messagingModule.getMessaging());
+    return (
+      status === messagingModule.AuthorizationStatus.AUTHORIZED ||
+      status === messagingModule.AuthorizationStatus.PROVISIONAL
+    );
   }
 
   return false;
@@ -142,35 +272,38 @@ export async function saveCustomerPushToken(authUserId: string): Promise<string 
     return await registrationInFlight;
   }
 
+  const messagingModule = getFirebaseMessagingModule();
+  if (!messagingModule) return null;
+
   registrationInFlight = (async () => {
     try {
-      const permitted = await requestNotificationPermission();
+      const permitted = await requestNotificationPermission(messagingModule);
       if (!permitted) {
-        console.info("[FCM] Notification permission was not granted.");
+        console.info("[FCM][Customer] Notification permission was not granted.");
         return null;
       }
 
-      const messaging = getMessaging();
+      const messaging = messagingModule.getMessaging();
       if (activeAuthUserId !== authUserId) {
         registrationSubscription?.();
         unregistrationSubscription?.();
         activeAuthUserId = authUserId;
-        registrationSubscription = onRegistered(messaging, (fid) => {
+        registrationSubscription = messagingModule.onRegistered(messaging, (fid) => {
           persistFid(fid, authUserId).catch((error) => {
-            console.warn("[FCM] FID persistence failed:", error);
+            console.warn("[FCM][Customer] FID persistence failed:", error);
           });
         });
-        unregistrationSubscription = onUnregistered(messaging, (fid) => {
+        unregistrationSubscription = messagingModule.onUnregistered(messaging, (fid) => {
           removeFid(fid).catch((error) => {
-            console.warn("[FCM] FID unregistration cleanup failed:", error);
+            console.warn("[FCM][Customer] FID unregistration cleanup failed:", error);
           });
         });
       }
 
-      await register(messaging);
+      await messagingModule.register(messaging);
       return await AsyncStorage.getItem(FID_STORAGE_KEY);
     } catch (error) {
-      console.warn("[FCM] FID registration failed:", error);
+      console.warn("[FCM][Customer] FID registration failed:", error);
       return null;
     } finally {
       registrationInFlight = null;
@@ -199,13 +332,16 @@ export async function unregisterCustomerPushToken(): Promise<void> {
         p_app_id: APP_ID,
         p_token: fid,
       });
-      if (error) console.warn("[FCM] Remote FID removal failed:", error.message);
+      if (error) console.warn("[FCM][Customer] Remote FID removal failed:", error.message);
     }
 
-    try {
-      await unregister(getMessaging());
-    } catch (error) {
-      console.warn("[FCM] Native unregister failed:", error);
+    const messagingModule = getFirebaseMessagingModule();
+    if (messagingModule) {
+      try {
+        await messagingModule.unregister(messagingModule.getMessaging());
+      } catch (error) {
+        console.warn("[FCM][Customer] Native unregister failed:", error);
+      }
     }
   } finally {
     await AsyncStorage.removeItem(FID_STORAGE_KEY).catch(() => {});

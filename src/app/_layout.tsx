@@ -2,14 +2,13 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, View } from "react-native";
-import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import "../global.css";
 
 import AnimatedSplash from "../../src/components/AnimatedSplash";
 import FloatingFeedback from "../../src/components/FloatingFeedback";
 import {
-  ensureCustomerBackgroundHandler,
+  attachCustomerNotificationListeners,
   extractCustomerNotificationPayload,
   isSafeActionUrl,
   saveCustomerPushToken,
@@ -235,9 +234,6 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    let unsubscribeMessage: (() => void) | undefined;
-    let unsubscribeOpened: (() => void) | undefined;
-
     const navigateToActionUrl = (actionUrl: string | null) => {
       if (!actionUrl || !isSafeActionUrl(actionUrl)) return;
       if (actionUrl.startsWith("/")) {
@@ -255,20 +251,15 @@ export default function RootLayout() {
       navigateToActionUrl(payload.actionUrl);
     };
 
-    try {
-      ensureCustomerBackgroundHandler();
-      const messaging = getMessaging();
-      unsubscribeOpened = onNotificationOpenedApp(messaging, openNotificationTarget);
-      getInitialNotification(messaging).then((message) => {
-        if (!message) return;
+    return attachCustomerNotificationListeners({
+      onNotificationOpened: openNotificationTarget,
+      onInitialNotification: (message) => {
         const payload = extractCustomerNotificationPayload(message);
         if (payload.actionUrl) {
           pendingActionUrlRef.current = payload.actionUrl;
         }
-      }).catch((error) => {
-        console.warn("Unable to read initial customer notification:", error);
-      });
-      unsubscribeMessage = onMessage(messaging, (message) => {
+      },
+      onForegroundMessage: (message) => {
         const payload = extractCustomerNotificationPayload(message);
         if (
           payload.notificationId &&
@@ -284,15 +275,8 @@ export default function RootLayout() {
             ]
           : [{ text: "OK", style: "cancel" as const }];
         Alert.alert(payload.title, payload.body, buttons);
-      });
-    } catch (error) {
-      console.warn("Customer FCM notification listeners are unavailable:", error);
-    }
-
-    return () => {
-      unsubscribeMessage?.();
-      unsubscribeOpened?.();
-    };
+      },
+    });
   }, [router]);
 
   useEffect(() => {

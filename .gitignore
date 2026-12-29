@@ -18,10 +18,12 @@ Thumbs.db
 
 expo-env.d.ts
 # @end expo-cli
-# Android signing credentials
+# RivoCity Android signing keys & secrets (never commit)
+*.jks
+*.keystore
+*.pem
+key.properties
+android/key.properties
 android/app/*.keystore
 android/app/*.jks
-
-# RivoCity Android signing keys
-android/app/*.keystore
-android/app/*.jks
+signing-passwords*
