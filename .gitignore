@@ -27,3 +27,6 @@ android/key.properties
 android/app/*.keystore
 android/app/*.jks
 signing-passwords*
+
+# Supabase local CLI temp files
+supabase/.temp/
