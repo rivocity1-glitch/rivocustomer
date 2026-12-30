@@ -1,6 +1,6 @@
 // src/app/orders/index.tsx
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   RefreshControl,
@@ -51,6 +51,8 @@ export default function OrdersScreen() {
   const [pastOrders, setPastOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [dateSort, setDateSort] = useState<'newest' | 'oldest'>('newest');
 
   const fetchOrders = async () => {
     try {
@@ -122,6 +124,25 @@ export default function OrdersScreen() {
     setRefreshing(true);
     fetchOrders();
   };
+
+
+  const statusFilters = [
+    { label: 'All', value: 'all' },
+    { label: 'Packed', value: 'packed' },
+    { label: 'On the way', value: 'out_for_delivery' },
+    { label: 'Delivered', value: 'delivered' },
+    { label: 'Cancelled', value: 'cancelled' },
+  ];
+  const sortOrders = (orders: Order[]) => [...orders].sort((a, b) => {
+    const diff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    return dateSort === 'newest' ? -diff : diff;
+  });
+  const filteredActiveOrders = useMemo(() => sortOrders(
+    activeOrders.filter(order => statusFilter === 'all' || (statusFilter === 'cancelled' ? ['cancelled', 'canceled'].includes(order.order_status.toLowerCase()) : order.order_status.toLowerCase() === statusFilter))
+  ), [activeOrders, statusFilter, dateSort]);
+  const filteredPastOrders = useMemo(() => sortOrders(
+    pastOrders.filter(order => statusFilter === 'all' || (statusFilter === 'cancelled' ? ['cancelled', 'canceled'].includes(order.order_status.toLowerCase()) : order.order_status.toLowerCase() === statusFilter))
+  ), [pastOrders, statusFilter, dateSort]);
 
   const processRepeatOrder = async (orderId: string) => {
     try {
@@ -381,22 +402,39 @@ export default function OrdersScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#22CC71" />
         }
       >
+        <View style={styles.filtersPanel}>
+          <View style={styles.filterHeaderRow}>
+            <Text style={styles.filterHeading}>Filter by status</Text>
+            <TouchableOpacity onPress={() => setDateSort(current => current === 'newest' ? 'oldest' : 'newest')} style={styles.sortButton}>
+              <Text style={styles.sortButtonText}>{dateSort === 'newest' ? 'Newest first ↓' : 'Oldest first ↑'}</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+            {statusFilters.map(filter => {
+              const selected = statusFilter === filter.value;
+              return <TouchableOpacity key={filter.value} onPress={() => setStatusFilter(filter.value)} style={[styles.filterChip, selected && styles.filterChipSelected]}>
+                <Text style={[styles.filterChipText, selected && styles.filterChipTextSelected]}>{filter.label}</Text>
+              </TouchableOpacity>;
+            })}
+          </ScrollView>
+        </View>
+
         {/* Active Segment */}
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Active Orders</Text>
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{activeOrders.length}</Text>
+              <Text style={styles.countBadgeText}>{filteredActiveOrders.length}</Text>
             </View>
           </View>
-          {activeOrders.length === 0 ? (
+          {filteredActiveOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
               <Text style={styles.emptyStateIcon}>🛵</Text>
               <Text style={styles.emptyStateTitle}>No ongoing orders</Text>
               <Text style={styles.emptyStateSubtext}>Your packages will show up live here once placed.</Text>
             </View>
           ) : (
-            activeOrders.map(renderOrderCard)
+            filteredActiveOrders.map(renderOrderCard)
           )}
         </View>
 
@@ -405,17 +443,17 @@ export default function OrdersScreen() {
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Past Orders</Text>
             <View style={[styles.countBadge, { backgroundColor: '#F7F8FA' }]}>
-              <Text style={[styles.countBadgeText, { color: '#64748B' }]}>{pastOrders.length}</Text>
+              <Text style={[styles.countBadgeText, { color: '#64748B' }]}>{filteredPastOrders.length}</Text>
             </View>
           </View>
-          {pastOrders.length === 0 ? (
+          {filteredPastOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
               <Text style={styles.emptyStateIcon}>📦</Text>
               <Text style={styles.emptyStateTitle}>No order history</Text>
               <Text style={styles.emptyStateSubtext}>Looks like you haven't bought anything from Rivo stores yet.</Text>
             </View>
           ) : (
-            pastOrders.map(renderOrderCard)
+            filteredPastOrders.map(renderOrderCard)
           )}
         </View>
       </ScrollView>
@@ -438,6 +476,16 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
   },
   section: { marginTop: 22 },
+  filtersPanel: { marginTop: 16, padding: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF1' },
+  filterHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  filterHeading: { fontSize: 12, fontWeight: '800', color: '#334155' },
+  sortButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: '#F1F5F9' },
+  sortButtonText: { fontSize: 11, fontWeight: '700', color: '#334155' },
+  filterChipsRow: { gap: 8 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  filterChipSelected: { backgroundColor: '#0D0D0D', borderColor: '#0D0D0D' },
+  filterChipText: { color: '#475569', fontSize: 12, fontWeight: '700' },
+  filterChipTextSelected: { color: '#FFFFFF' },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',

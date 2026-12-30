@@ -1,7 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import {
   ActivityIndicator,
+  Alert,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -272,6 +275,44 @@ export default function InvoiceScreen() {
   const calculatedSavings = couponDiscountVal + offerDiscountVal + genericDiscountVal;
   const hasSavings = calculatedSavings > 0;
 
+
+  const downloadInvoice = async () => {
+    try {
+      const safe = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[char] as string));
+      const rows = processedItems.map(item => `
+        <tr><td>${safe(item.product_name)}</td><td>${item.qty}</td><td>${formatAmount(item.unitPrice)}</td><td>${formatAmount(item.inclusivePrice)}</td></tr>
+      `).join('');
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:Arial,sans-serif;color:#0f172a;padding:28px;font-size:12px}
+        h1{font-size:22px;margin:0 0 4px} .muted{color:#64748b;margin-bottom:20px}
+        .meta{line-height:1.8;margin-bottom:18px} table{width:100%;border-collapse:collapse;margin-top:18px}
+        th,td{padding:10px 6px;border-bottom:1px solid #e2e8f0;text-align:left}
+        th{background:#f8fafc;color:#475569} .total{font-size:18px;font-weight:bold;text-align:right;margin-top:20px}
+        .foot{color:#64748b;text-align:center;margin-top:36px;font-size:10px}
+      </style></head><body>
+        <h1>Rivo City</h1><div class="muted">Marketplace Tax Invoice</div>
+        <div class="meta"><b>Invoice:</b> ${safe(invoice?.invoice_number)}<br/>
+        <b>Order:</b> ${safe(order?.order_number)}<br/>
+        <b>Date:</b> ${safe(formatDate(invoice?.created_at))}<br/>
+        <b>Store:</b> ${safe(shopName || 'RivoCity Vendor')}</div>
+        <table><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="total">Amount payable: ${formatAmount(grandTotalVal)}</div>
+        <div class="foot">Computer-generated invoice from Rivo City Marketplace.</div>
+      </body></html>`;
+      const file = await Print.printToFileAsync({ html });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: 'Download invoice' });
+      } else {
+        Alert.alert('Invoice ready', 'PDF created at: ' + file.uri);
+      }
+    } catch (downloadError: any) {
+      Alert.alert('Download failed', downloadError?.message || 'Unable to create invoice PDF.');
+    }
+  };
+
   if (loading) {
     return (
       <View style={styles.centerContainer}>
@@ -306,6 +347,10 @@ export default function InvoiceScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         
+        <TouchableOpacity style={styles.downloadInvoiceButton} onPress={downloadInvoice} activeOpacity={0.85}>
+          <Text style={styles.downloadInvoiceButtonText}>↓  Download Invoice PDF</Text>
+        </TouchableOpacity>
+
         {/* INVOICE HEADER */}
         <View style={styles.headerCard}>
           <View style={styles.headerRow}>
@@ -608,6 +653,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 20,
   },
+  downloadInvoiceButton: { backgroundColor: '#22CC71', borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  downloadInvoiceButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   headerCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
