@@ -141,7 +141,7 @@ export default function OrdersScreen() {
     activeOrders.filter(order => statusFilter === 'all' || (statusFilter === 'cancelled' ? ['cancelled', 'canceled'].includes(order.order_status.toLowerCase()) : order.order_status.toLowerCase() === statusFilter))
   ), [activeOrders, statusFilter, dateSort]);
   const filteredPastOrders = useMemo(() => sortOrders(
-    pastOrders.filter(order => statusFilter === 'all' || order.order_status.toLowerCase() === statusFilter)
+    pastOrders.filter(order => statusFilter === 'all' || (statusFilter === 'cancelled' ? ['cancelled', 'canceled'].includes(order.order_status.toLowerCase()) : order.order_status.toLowerCase() === statusFilter))
   ), [pastOrders, statusFilter, dateSort]);
 
   const processRepeatOrder = async (orderId: string) => {
