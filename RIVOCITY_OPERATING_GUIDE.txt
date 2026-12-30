@@ -1,0 +1,51 @@
+RIVOCITY CUSTOMER APP — OPERATING GUIDE
+Repository: rivocity1-glitch/rivocustomer
+Branch: main
+Purpose: Customer-facing Android app for discovering local businesses and placing and tracking RivoCity orders.
+
+1. ROLE IN THE PLATFORM
+The Customer App is the customer entry point to RivoCity's hyperlocal city-commerce service. Customers use one Supabase-backed identity across supported customer channels, including the website marketplace when configured for the same auth project.
+
+2. CUSTOMER JOURNEY
+- Create an account or sign in using the supported authentication/OTP flow.
+- Set or select a delivery address and allow location access when needed for location-dependent features.
+- Browse available local stores and products presented by the app.
+- Open product/store details, choose quantities and add items to the cart.
+- Review the cart, delivery address, platform/delivery charges and order total.
+- Place the order using the payment methods currently supported by the platform: COD or UPI.
+- Follow order status and tracking updates in the app.
+- Review completed experiences and use available support/account features.
+
+3. ORDER AND PAYMENT RULES
+- Orders are stored in the shared Supabase backend and are processed by the vendor, picker (where enabled), rider and admin workflows.
+- The app must display the backend-confirmed order and payment state; do not treat a client-side success screen as proof of payment.
+- COD and UPI are the supported methods described by the current platform configuration. Do not assume a payment gateway or automatic UPI verification exists unless the backend explicitly provides it.
+- Current configured commercial defaults have included a ₹6 platform fee, ₹25 delivery fee and a 10 km maximum delivery radius; authoritative live values come from platform configuration, not hard-coded assumptions.
+
+4. ACCOUNT, ADDRESS AND NOTIFICATIONS
+- Keep account and delivery address details current.
+- Location permission is used only for location-dependent experiences and should be requested in context.
+- Push notifications depend on notification permission, device token registration and Firebase dispatch configuration.
+- Order updates should be visible in the order experience. The notification inbox is intended for supported messages/reviews/admin/rider communications rather than duplicating every incoming order event.
+
+5. SECURITY
+- Supabase Auth identifies the customer.
+- RLS limits customer records, addresses, orders and related data to authorised access.
+- Never share OTPs or passwords.
+- Never put service-role keys in the mobile app or commit secrets.
+
+6. DEVELOPMENT / BUILD
+Install: npm install
+Start development client: npm start (Metro port 8081)
+Android native run: npm run android
+Web preview: npm run web
+The project uses Expo Router. Keep the Customer app's Android package/application ID and Firebase configuration distinct from the Rider app. Verify the correct app identity before generating an APK/AAB.
+
+7. TROUBLESHOOTING
+Login failure: verify Auth account, OTP/email flow, network and Supabase configuration.
+Catalogue missing: check store/product active state, availability, location/radius filters and RLS.
+Checkout failure: inspect address, cart validation, order creation response and payment state.
+Tracking missing: check order lifecycle, rider assignment, location permission and tracking RPC access.
+Push missing: check notification permission, FCM token and Firebase project/package match.
+
+This guide explains the intended customer journey. Actual product availability, fees, payment choices and delivery eligibility are determined by live backend configuration.
