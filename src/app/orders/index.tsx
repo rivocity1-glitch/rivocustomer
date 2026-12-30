@@ -427,14 +427,14 @@ export default function OrdersScreen() {
               <Text style={styles.countBadgeText}>{filteredActiveOrders.length}</Text>
             </View>
           </View>
-          {activeOrders.length === 0 ? (
+          {filteredActiveOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
               <Text style={styles.emptyStateIcon}>🛵</Text>
               <Text style={styles.emptyStateTitle}>No ongoing orders</Text>
               <Text style={styles.emptyStateSubtext}>Your packages will show up live here once placed.</Text>
             </View>
           ) : (
-            activeOrders.map(renderOrderCard)
+            filteredActiveOrders.map(renderOrderCard)
           )}
         </View>
 
@@ -446,14 +446,14 @@ export default function OrdersScreen() {
               <Text style={[styles.countBadgeText, { color: '#64748B' }]}>{filteredPastOrders.length}</Text>
             </View>
           </View>
-          {pastOrders.length === 0 ? (
+          {filteredPastOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
               <Text style={styles.emptyStateIcon}>📦</Text>
               <Text style={styles.emptyStateTitle}>No order history</Text>
               <Text style={styles.emptyStateSubtext}>Looks like you haven't bought anything from Rivo stores yet.</Text>
             </View>
           ) : (
-            pastOrders.map(renderOrderCard)
+            filteredPastOrders.map(renderOrderCard)
           )}
         </View>
       </ScrollView>
