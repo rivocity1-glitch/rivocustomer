@@ -237,6 +237,79 @@ export default function CheckoutScreen() {
   ) ?? vendorOrderGroups[0] ?? null;
 
   useEffect(() => {
+    let cancelled = false;
+    async function refreshVendorData() {
+      const uniqueVendorIds = Array.from(new Set(
+        cartItems.map(item => item.vendor_id ? String(item.vendor_id) : null)
+          .filter((value): value is string => Boolean(value))
+      ));
+
+      if (!uniqueVendorIds.length) {
+        setVendorDataMap({});
+        return;
+      }
+
+      const { data: locationRows, error: locationError } = await supabase.rpc(
+        'get_customer_store_locations',
+        { p_vendor_ids: uniqueVendorIds }
+      );
+      if (cancelled) return;
+      if (locationError) {
+        console.error('Could not load cart vendor locations:', locationError);
+      }
+
+      const locationsByVendor = new Map(
+        (locationRows || []).map((row: any) => [String(row.vendor_id), row])
+      );
+      const nextMap: Record<string, VendorData> = {};
+
+      await Promise.all(uniqueVendorIds.map(async vendorId => {
+        const vendorLocation: any = locationsByVendor.get(vendorId);
+        let commissionPercent = 5;
+        let planName = 'free';
+
+        const { data: subscription, error: subscriptionError } = await supabase
+          .from('subscriptions')
+          .select('plan_name, commission_percent')
+          .eq('vendor_id', vendorId)
+          .eq('status', 'active')
+          .order('end_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (subscriptionError) {
+          console.error(`Could not load subscription for ${vendorId}:`, subscriptionError);
+        }
+        if (subscription?.plan_name) planName = String(subscription.plan_name).toLowerCase();
+        if (subscription?.commission_percent != null) {
+          const value = Number(subscription.commission_percent);
+          if (Number.isFinite(value) && value >= 0) commissionPercent = value;
+        }
+
+        nextMap[vendorId] = {
+          vendorId,
+          storeName: vendorLocation?.store_name || 'Partner Store',
+          latitude: vendorLocation?.latitude != null ? Number(vendorLocation.latitude) : null,
+          longitude: vendorLocation?.longitude != null ? Number(vendorLocation.longitude) : null,
+          deliveryRadiusKm: vendorLocation?.delivery_radius_km != null && Number(vendorLocation.delivery_radius_km) > 0
+            ? Number(vendorLocation.delivery_radius_km)
+            : null,
+          planName,
+          commissionPercent,
+        };
+      }));
+
+      if (!cancelled) setVendorDataMap(nextMap);
+    }
+
+    refreshVendorData().catch(error => {
+      console.error('Could not refresh multi-vendor checkout data:', error);
+    });
+    return () => { cancelled = true; };
+  }, [cartItems]);
+
+
+  useEffect(() => {
     if (!vendorOrderGroups.length) {
       setSelectedVendorId(null);
       return;
@@ -1047,9 +1120,8 @@ export default function CheckoutScreen() {
       /*
        * MULTI-VENDOR ORDER CREATION
        *
-       * Create every vendor order, its items and COD payment records in one
-       * database transaction. A failure in any vendor group rolls back all
-       * groups instead of leaving a partially completed checkout.
+       * Create only the selected vendor order. Other store items remain in
+       * the local cart until the customer chooses the next store or cancels them.
        */
       const orderPayloads = [orderGroup]
         .filter(group => group.items.length > 0)
