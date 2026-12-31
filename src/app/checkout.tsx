@@ -549,27 +549,6 @@ export default function CheckoutScreen() {
       }
 
     } catch (error) {
-          console.error(
-            `Error loading subscription for ${vendorId}:`,
-            error
-          );
-        }
-
-        newMap[vendorId] = {
-          vendorId,
-          storeName,
-          latitude: vendorLocation?.latitude != null ? Number(vendorLocation.latitude) : null,
-          longitude: vendorLocation?.longitude != null ? Number(vendorLocation.longitude) : null,
-          deliveryRadiusKm: vendorLocation?.delivery_radius_km != null && Number(vendorLocation.delivery_radius_km) > 0
-            ? Number(vendorLocation.delivery_radius_km)
-            : null,
-          planName,
-          commissionPercent,
-        };
-      }
-
-      setVendorDataMap(newMap);
-    } catch (error) {
       console.error(
         'Error loading checkout setup:',
         error
