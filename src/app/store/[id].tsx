@@ -14,6 +14,7 @@ import {
   Dimensions,
   FlatList,
   Image,
+  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -1560,6 +1561,9 @@ export default function StoreScreen() {
     setCartItems,
   ] = useState(getCart());
 
+  const [addOnSuggestions, setAddOnSuggestions] = useState<Product[]>([]);
+  const [isAddOnModalVisible, setIsAddOnModalVisible] = useState(false);
+
   const [
     loading,
     setLoading,
@@ -2408,18 +2412,8 @@ export default function StoreScreen() {
           getCart().map(item => String(item.id))
         );
         if (suggestions.length) {
-          Alert.alert(
-            'Complete your purchase',
-            `Customers often pair ${product.name} with:`,
-            [
-              ...suggestions.map(suggestion => ({
-                text: `Add ${suggestion.name} · ₹${Number(suggestion.price || 0).toFixed(0)}`,
-                onPress: () => { addToCart(suggestion); },
-              })),
-              { text: 'No thanks', style: 'cancel' as const },
-            ],
-            { cancelable: true }
-          );
+          setAddOnSuggestions(suggestions);
+          setIsAddOnModalVisible(true);
         }
       },
       [isOutOfDeliveryRange, products]
@@ -3101,6 +3095,86 @@ export default function StoreScreen() {
           </Pressable>
         </Animated.View>
       )}
+
+      <Modal
+        visible={isAddOnModalVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setIsAddOnModalVisible(false)}
+      >
+        <View style={styles.addOnModalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setIsAddOnModalVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss product suggestions"
+          />
+          <View style={styles.addOnModalCard}>
+            <View style={styles.addOnModalHeader}>
+              <View style={styles.addOnIconWrap}>
+                <Ionicons name="sparkles" size={19} color="#168A4A" />
+              </View>
+              <Pressable
+                onPress={() => setIsAddOnModalVisible(false)}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close suggestions"
+                style={styles.addOnCloseButton}
+              >
+                <Ionicons name="close" size={19} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <Text style={styles.addOnTitle}>Complete your purchase</Text>
+            <Text style={styles.addOnSubtitle}>
+              Goes well with your recent add. Add an extra item if you need it.
+            </Text>
+
+            <View style={styles.addOnList}>
+              {addOnSuggestions.map(suggestion => (
+                <View key={suggestion.id} style={styles.addOnProductRow}>
+                  {suggestion.image_url ? (
+                    <Image
+                      source={{ uri: suggestion.image_url }}
+                      style={styles.addOnProductImage}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <View style={[styles.addOnProductImage, styles.addOnProductFallback]}>
+                      <Ionicons name="cube-outline" size={24} color="#94A3B8" />
+                    </View>
+                  )}
+                  <View style={styles.addOnProductDetails}>
+                    <Text numberOfLines={2} style={styles.addOnProductName}>{suggestion.name}</Text>
+                    <Text style={styles.addOnProductPrice}>₹{Number(suggestion.price || 0).toFixed(0)}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      addToCart(suggestion);
+                      setIsAddOnModalVisible(false);
+                    }}
+                    style={({ pressed }) => [styles.addOnAddButton, pressed && { opacity: 0.82 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${suggestion.name} to cart`}
+                  >
+                    <Ionicons name="add" size={17} color="#FFFFFF" />
+                    <Text style={styles.addOnAddButtonText}>ADD</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+
+            <Pressable
+              onPress={() => setIsAddOnModalVisible(false)}
+              style={({ pressed }) => [styles.addOnSkipButton, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.addOnSkipText}>No thanks, continue shopping</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -3108,6 +3182,129 @@ export default function StoreScreen() {
 // --- STYLES ---
 const styles =
   StyleSheet.create({
+    addOnModalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(15, 23, 42, 0.56)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 22,
+      paddingVertical: 28,
+    },
+    addOnModalCard: {
+      width: '100%',
+      maxWidth: 440,
+      backgroundColor: '#FFFFFF',
+      borderRadius: 24,
+      padding: 20,
+      shadowColor: '#000000',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.18,
+      shadowRadius: 24,
+      elevation: 16,
+    },
+    addOnModalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    addOnIconWrap: {
+      width: 40,
+      height: 40,
+      borderRadius: 14,
+      backgroundColor: '#EAF8EF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addOnCloseButton: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: '#F1F5F9',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addOnTitle: {
+      color: '#101828',
+      fontSize: 21,
+      lineHeight: 27,
+      fontWeight: '900',
+      letterSpacing: -0.55,
+    },
+    addOnSubtitle: {
+      color: '#64748B',
+      fontSize: 13,
+      lineHeight: 19,
+      marginTop: 5,
+      marginBottom: 17,
+    },
+    addOnList: { gap: 10 },
+    addOnProductRow: {
+      minHeight: 88,
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 10,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: '#E7EDF0',
+      backgroundColor: '#FBFDFC',
+      gap: 10,
+    },
+    addOnProductImage: {
+      width: 62,
+      height: 62,
+      borderRadius: 12,
+      backgroundColor: '#FFFFFF',
+      borderWidth: 1,
+      borderColor: '#EEF2F4',
+    },
+    addOnProductFallback: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addOnProductDetails: { flex: 1, minWidth: 0 },
+    addOnProductName: {
+      color: '#17212B',
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '700',
+    },
+    addOnProductPrice: {
+      color: '#111827',
+      fontSize: 15,
+      fontWeight: '900',
+      marginTop: 5,
+    },
+    addOnAddButton: {
+      minWidth: 66,
+      height: 38,
+      paddingHorizontal: 10,
+      borderRadius: 11,
+      backgroundColor: '#168A4A',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+    },
+    addOnAddButtonText: {
+      color: '#FFFFFF',
+      fontSize: 11,
+      fontWeight: '900',
+      letterSpacing: 0.4,
+    },
+    addOnSkipButton: {
+      minHeight: 46,
+      marginTop: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 13,
+      backgroundColor: '#F1F5F3',
+    },
+    addOnSkipText: {
+      color: '#426252',
+      fontSize: 13,
+      fontWeight: '800',
+    },
     container: { flex: 1, backgroundColor: '#F8FAFC' },
 
     topSectionContainer: {
