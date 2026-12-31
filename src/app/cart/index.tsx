@@ -819,33 +819,9 @@ export default function CartScreen() {
                   </Text>
                 </View>
 
-                {/* DELIVERY PARTNER FEE */}
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>Delivery Partner Fee</Text>
-
-                  <Text
-                    style={[
-                      styles.billValue,
-                      deliveryFee === 0 &&
-                        styles.freeText,
-                    ]}
-                  >
-                    {distance === null
-                      ? '—'
-                      : deliveryFee === 0
-                        ? 'FREE'
-                        : `₹${deliveryFee}`}
-                  </Text>
-                </View>
-
-                {/* PLATFORM FEE */}
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>Platform Fee</Text>
-
-                  <Text style={styles.billValue}>
-                    ₹{platformFee}
-                  </Text>
-                </View>
+                <Text style={styles.multiStoreFeeNote}>
+                  Delivery and platform fees are calculated separately for each store at checkout.
+                </Text>
 
                 <View
                   style={styles.thickDivider}
@@ -866,21 +842,20 @@ export default function CartScreen() {
                     <Text
                       style={styles.grandTotalLabel}
                     >
-                      To Pay Amount
+                      Items subtotal
                     </Text>
 
                     <Text
                       style={styles.gstNotice}
                     >
-                      Includes all legal regional
-                      retail GST
+                      Final total shown at checkout
                     </Text>
                   </View>
 
                   <Text
                     style={styles.grandTotalValue}
                   >
-                    ₹{grandTotal}
+                    ₹{itemsTotal}
                   </Text>
                 </View>
               </View>
@@ -905,7 +880,7 @@ export default function CartScreen() {
             <Text
               style={styles.checkoutPrice}
             >
-              ₹{grandTotal}
+              ₹{itemsTotal}
             </Text>
 
             <Text
@@ -1129,6 +1104,14 @@ const styles = StyleSheet.create({
   rowLeadIcon: {
     fontSize: 13,
     color: '#64748B',
+  },
+
+  multiStoreFeeNote: {
+    color: '#64748B',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 2,
+    marginBottom: 4,
   },
 
   billLabel: {
