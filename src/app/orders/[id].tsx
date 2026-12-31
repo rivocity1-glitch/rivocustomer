@@ -391,7 +391,7 @@ export default function OrderTrackingScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <View style={styles.header}>
           <View style={styles.skeletonCircleButton} />
           <View style={{ gap: 6 }}>
@@ -410,7 +410,7 @@ export default function OrderTrackingScreen() {
 
   if (!order) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backButtonIcon}>
             <Text style={styles.backButtonTextSymbol}>←</Text>
@@ -433,7 +433,7 @@ export default function OrderTrackingScreen() {
   const showLiveMap = currentStatusStr === 'out_for_delivery';
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       {/* Top Navigation Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={({ pressed }) => [styles.backButtonIcon, pressed && styles.pressedMicro]}>
