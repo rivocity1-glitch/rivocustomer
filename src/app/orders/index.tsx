@@ -32,6 +32,9 @@ interface OrderItemFetch {
     id: string;
     name: string;
     price: number;
+    mrp?: number | null;
+    image_url?: string | null;
+    stock?: number | null;
     vendor_id: string;
     status?: string;
   } | null;
@@ -178,6 +181,9 @@ export default function OrdersScreen() {
             id,
             name,
             price,
+            mrp,
+            image_url,
+            stock,
             vendor_id,
             status
           )
@@ -194,7 +200,7 @@ export default function OrdersScreen() {
       const rawItems = orderItems as unknown as OrderItemFetch[];
       const validItems = rawItems.filter((item) => {
         const prod = item.products || item.product;
-        return Boolean(prod) && (!prod?.status || prod.status.toLowerCase() === 'active');
+        return Boolean(prod) && (!prod?.status || prod.status.toLowerCase() === 'active') && Number(prod?.stock || 0) > 0;
       });
 
       if (validItems.length === 0) {
@@ -227,6 +233,9 @@ export default function OrdersScreen() {
           vendor_id: prod.vendor_id,
           name: prod.name,
           price: prod.price,
+          mrp: prod.mrp,
+          image_url: prod.image_url,
+          stock: prod.stock,
         });
 
         if (item.quantity > 1) {
