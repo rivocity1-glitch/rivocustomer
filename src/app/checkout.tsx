@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 
-import { cart, CartItem, clearCart } from '../lib/cart';
+import { cart, CartItem, clearCart, removeVendorFromCart, subscribeCart } from '../lib/cart';
 import { supabase } from '../lib/supabase';
 import { calculateBilling, DeliveryConfig } from '../utils/billing';
 import { calculateDistance } from '../utils/distance';
@@ -88,7 +88,13 @@ export default function CheckoutScreen() {
   const [createdOrders, setCreatedOrders] = useState<
     CreatedVendorOrderSummary[] | null
   >(null);
+  const [cartItems, setCartItems] = useState<CartItem[]>(cart.map(item => ({ ...item })));
+  const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const placeOrderLockRef = useRef(false);
+
+  useEffect(() => subscribeCart(() => {
+    setCartItems(cart.map(item => ({ ...item })));
+  }), []);
 
   const [platformFee, setPlatformFee] = useState(0);
   const [deliveryConfig, setDeliveryConfig] =
@@ -141,7 +147,7 @@ export default function CheckoutScreen() {
   const vendorOrderGroups: VendorOrderGroup[] = useMemo(() => {
     const groups = new Map<string, CartItem[]>();
 
-    cart.forEach(item => {
+    cartItems.forEach(item => {
       if (!item.vendor_id) {
         return;
       }
@@ -218,12 +224,100 @@ export default function CheckoutScreen() {
 
     return result;
   }, [
+    cartItems,
     vendorDataMap,
     address,
     platformFee,
     deliveryConfig,
     globalMaxDeliveryRadius,
   ]);
+
+  const selectedVendorGroup = vendorOrderGroups.find(
+    group => group.vendorId === selectedVendorId
+  ) ?? vendorOrderGroups[0] ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function refreshVendorData() {
+      const uniqueVendorIds = Array.from(new Set(
+        cartItems.map(item => item.vendor_id ? String(item.vendor_id) : null)
+          .filter((value): value is string => Boolean(value))
+      ));
+
+      if (!uniqueVendorIds.length) {
+        setVendorDataMap({});
+        return;
+      }
+
+      const { data: locationRows, error: locationError } = await supabase.rpc(
+        'get_customer_store_locations',
+        { p_vendor_ids: uniqueVendorIds }
+      );
+      if (cancelled) return;
+      if (locationError) {
+        console.error('Could not load cart vendor locations:', locationError);
+      }
+
+      const locationsByVendor = new Map(
+        (locationRows || []).map((row: any) => [String(row.vendor_id), row])
+      );
+      const nextMap: Record<string, VendorData> = {};
+
+      await Promise.all(uniqueVendorIds.map(async vendorId => {
+        const vendorLocation: any = locationsByVendor.get(vendorId);
+        let commissionPercent = 5;
+        let planName = 'free';
+
+        const { data: subscription, error: subscriptionError } = await supabase
+          .from('subscriptions')
+          .select('plan_name, commission_percent')
+          .eq('vendor_id', vendorId)
+          .eq('status', 'active')
+          .order('end_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (subscriptionError) {
+          console.error(`Could not load subscription for ${vendorId}:`, subscriptionError);
+        }
+        if (subscription?.plan_name) planName = String(subscription.plan_name).toLowerCase();
+        if (subscription?.commission_percent != null) {
+          const value = Number(subscription.commission_percent);
+          if (Number.isFinite(value) && value >= 0) commissionPercent = value;
+        }
+
+        nextMap[vendorId] = {
+          vendorId,
+          storeName: vendorLocation?.store_name || 'Partner Store',
+          latitude: vendorLocation?.latitude != null ? Number(vendorLocation.latitude) : null,
+          longitude: vendorLocation?.longitude != null ? Number(vendorLocation.longitude) : null,
+          deliveryRadiusKm: vendorLocation?.delivery_radius_km != null && Number(vendorLocation.delivery_radius_km) > 0
+            ? Number(vendorLocation.delivery_radius_km)
+            : null,
+          planName,
+          commissionPercent,
+        };
+      }));
+
+      if (!cancelled) setVendorDataMap(nextMap);
+    }
+
+    refreshVendorData().catch(error => {
+      console.error('Could not refresh multi-vendor checkout data:', error);
+    });
+    return () => { cancelled = true; };
+  }, [cartItems]);
+
+
+  useEffect(() => {
+    if (!vendorOrderGroups.length) {
+      setSelectedVendorId(null);
+      return;
+    }
+    if (!selectedVendorId || !vendorOrderGroups.some(group => group.vendorId === selectedVendorId)) {
+      setSelectedVendorId(vendorOrderGroups[0].vendorId);
+    }
+  }, [vendorOrderGroups, selectedVendorId]);
 
   /*
    * AGGREGATED CUSTOMER BILL
@@ -454,115 +548,6 @@ export default function CheckoutScreen() {
         }
       }
 
-      /*
-       * LOAD UNIQUE VENDORS
-       */
-      const uniqueVendorIds = Array.from(
-        new Set(
-          cart
-            .map(item =>
-              item.vendor_id
-                ? String(item.vendor_id)
-                : null
-            )
-            .filter(
-              (value): value is string => Boolean(value)
-            )
-        )
-      );
-
-      const newMap: Record<string, VendorData> = {};
-
-      const { data: locationRows, error: locationError } = uniqueVendorIds.length
-        ? await supabase.rpc('get_customer_store_locations', { p_vendor_ids: uniqueVendorIds })
-        : { data: [], error: null };
-
-      if (locationError) {
-        console.error('Error loading customer-visible store locations:', locationError);
-      }
-
-      const locationsByVendor = new Map(
-        (locationRows || []).map((row: any) => [String(row.vendor_id), row])
-      );
-
-      for (const vendorId of uniqueVendorIds) {
-        const vendorLocation: any = locationsByVendor.get(vendorId);
-        const storeName = vendorLocation?.store_name || 'Partner Store';
-
-        /*
-         * ACTIVE SUBSCRIPTION
-         *
-         * commission_percent is the source of truth.
-         */
-        let commissionPercent = 5;
-        let planName = 'free';
-
-        try {
-          const { data: subscription } =
-            await supabase
-              .from('subscriptions')
-              .select(
-                'plan_name, commission_percent, status'
-              )
-              .eq('vendor_id', vendorId)
-              .eq('status', 'active')
-              .order('end_date', {
-                ascending: false,
-              })
-              .limit(1)
-              .maybeSingle();
-
-          if (subscription) {
-            if (subscription.plan_name) {
-              planName =
-                String(
-                  subscription.plan_name
-                ).toLowerCase();
-            }
-
-            if (
-              subscription.commission_percent !==
-                null &&
-              subscription.commission_percent !==
-                undefined
-            ) {
-              const databaseCommission =
-                Number(
-                  subscription.commission_percent
-                );
-
-              if (
-                Number.isFinite(
-                  databaseCommission
-                ) &&
-                databaseCommission >= 0
-              ) {
-                commissionPercent =
-                  databaseCommission;
-              }
-            }
-          }
-        } catch (error) {
-          console.error(
-            `Error loading subscription for ${vendorId}:`,
-            error
-          );
-        }
-
-        newMap[vendorId] = {
-          vendorId,
-          storeName,
-          latitude: vendorLocation?.latitude != null ? Number(vendorLocation.latitude) : null,
-          longitude: vendorLocation?.longitude != null ? Number(vendorLocation.longitude) : null,
-          deliveryRadiusKm: vendorLocation?.delivery_radius_km != null && Number(vendorLocation.delivery_radius_km) > 0
-            ? Number(vendorLocation.delivery_radius_km)
-            : null,
-          planName,
-          commissionPercent,
-        };
-      }
-
-      setVendorDataMap(newMap);
     } catch (error) {
       console.error(
         'Error loading checkout setup:',
@@ -777,6 +762,8 @@ export default function CheckoutScreen() {
     placeOrderLockRef.current = true;
     try {
       setIsPlacingOrder(true);
+      const orderGroup = selectedVendorGroup;
+      if (!orderGroup) throw new Error('Please select a store to place an order.');
 
       /*
        * AUTH
@@ -835,7 +822,7 @@ export default function CheckoutScreen() {
       /*
        * CART
        */
-      if (!cart.length) {
+      if (!cartItems.length) {
         Alert.alert(
           'Cart Empty',
           'Please add products before checkout.'
@@ -844,13 +831,10 @@ export default function CheckoutScreen() {
         return;
       }
 
-      const outOfRangeGroups = vendorOrderGroups.filter(group => group.isOutOfRange);
-      const unknownDistanceGroups = vendorOrderGroups.filter(group => group.distanceKm == null);
+      const outOfRangeGroups = orderGroup.isOutOfRange ? [orderGroup] : [];
+      const unknownDistanceGroups = orderGroup.distanceKm == null ? [orderGroup] : [];
       if (outOfRangeGroups.length > 0 || unknownDistanceGroups.length > 0) {
-        const affectedStores = [
-          ...outOfRangeGroups.map(group => group.storeName),
-          ...unknownDistanceGroups.map(group => group.storeName),
-        ];
+        const affectedStores = [orderGroup.storeName];
         Alert.alert(
           'Delivery unavailable',
           affectedStores.length
@@ -867,7 +851,7 @@ export default function CheckoutScreen() {
        * variant label and price are retained in the existing order item fields.
        */
       const selectedVariantIds = Array.from(new Set(
-        cart.map(item => item.variant_id).filter((value): value is string => !!value)
+        orderGroup.items.map(item => item.variant_id).filter((value): value is string => !!value)
       ));
       if (selectedVariantIds.length > 0) {
         const { data: currentVariants, error: variantStockError } = await supabase
@@ -878,7 +862,7 @@ export default function CheckoutScreen() {
           throw new Error('Could not verify variant availability. Please try again.');
         }
         const variantById = new Map((currentVariants || []).map((variant: any) => [variant.id, variant]));
-        const unavailable = cart.find(item => {
+        const unavailable = orderGroup.items.find(item => {
           if (!item.variant_id) return false;
           const variant: any = variantById.get(item.variant_id);
           return !variant || variant.status !== 'active' || Number(variant.stock || 0) < Number(item.quantity || 0);
@@ -900,7 +884,7 @@ export default function CheckoutScreen() {
        * checkout does not double-deduct inventory.
        */
       const standardProductIds = Array.from(new Set(
-        cart
+        orderGroup.items
           .filter(item => !item.variant_id && !item.allow_loose_quantity)
           .map(item => item.id)
       ));
@@ -919,7 +903,7 @@ export default function CheckoutScreen() {
           (currentProducts || []).map((product: any) => [String(product.id), product])
         );
 
-        const unavailableProduct = cart.find(item => {
+        const unavailableProduct = orderGroup.items.find(item => {
           if (item.variant_id || item.allow_loose_quantity) return false;
           const current: any = productById.get(String(item.id));
           return !current ||
@@ -939,7 +923,7 @@ export default function CheckoutScreen() {
       /*
        * VALIDATE THAT EVERY ITEM HAS A VENDOR
        */
-      const itemsWithoutVendor = cart.filter(
+      const itemsWithoutVendor = orderGroup.items.filter(
         item => !item.vendor_id
       );
 
@@ -1027,11 +1011,10 @@ export default function CheckoutScreen() {
       /*
        * MULTI-VENDOR ORDER CREATION
        *
-       * Create every vendor order, its items and COD payment records in one
-       * database transaction. A failure in any vendor group rolls back all
-       * groups instead of leaving a partially completed checkout.
+       * Create only the selected vendor order. Other store items remain in
+       * the local cart until the customer chooses the next store or cancels them.
        */
-      const orderPayloads = vendorOrderGroups
+      const orderPayloads = [orderGroup]
         .filter(group => group.items.length > 0)
         .map(group => {
           if (!group.vendorId) {
@@ -1147,7 +1130,7 @@ export default function CheckoutScreen() {
        * ONLY CLEAR CART AFTER ALL
        * ORDERS + ITEMS + PAYMENTS SUCCEED.
        */
-      clearCart();
+      removeVendorFromCart(orderGroup.vendorId);
 
       setCreatedOrders(
         createdOrderSummaries
@@ -1200,7 +1183,7 @@ export default function CheckoutScreen() {
   /*
    * EMPTY CART
    */
-  if (!cart.length && !createdOrders) {
+  if (!cartItems.length && !createdOrders) {
     return (
       <View
         style={
@@ -1726,8 +1709,8 @@ export default function CheckoutScreen() {
                 styles.itemCountText
               }
             >
-              {cart.length}{' '}
-              {cart.length === 1
+              {cartItems.length}{' '}
+              {cartItems.length === 1
                 ? 'item'
                 : 'items'}
             </Text>
@@ -1758,6 +1741,20 @@ export default function CheckoutScreen() {
                   >
                     {group.storeName}
                   </Text>
+                  <Pressable
+                    onPress={() => setSelectedVendorId(group.vendorId)}
+                    style={[
+                      styles.storeSelectButton,
+                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonActive,
+                    ]}
+                  >
+                    <Text style={[
+                      styles.storeSelectButtonText,
+                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonTextActive,
+                    ]}>
+                      {selectedVendorGroup?.vendorId === group.vendorId ? 'Selected' : 'Choose'}
+                    </Text>
+                  </Pressable>
 
                 </View>
 
@@ -2067,7 +2064,7 @@ export default function CheckoutScreen() {
               styles.orderTotalTitleLabel
             }
           >
-            Order Total
+            Selected store total
           </Text>
 
           <Text
@@ -2076,9 +2073,7 @@ export default function CheckoutScreen() {
             }
           >
             ₹
-            {aggregateBilling.grandTotal.toFixed(
-              2
-            )}
+            {(selectedVendorGroup?.billing.grandTotal ?? 0).toFixed(2)}
           </Text>
         </View>
 
@@ -2090,23 +2085,23 @@ export default function CheckoutScreen() {
             !address ||
             isPlacingOrder ||
             !customerId ||
-            !vendorOrderGroups.length ||
-            vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)
+            !selectedVendorGroup ||
+            selectedVendorGroup.isOutOfRange || selectedVendorGroup.distanceKm == null
           }
           style={({ pressed }) => [
             styles.stickyOrderPlacementButton,
             (!address ||
               isPlacingOrder ||
               !customerId ||
-              !vendorOrderGroups.length ||
-              vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)) &&
+              !selectedVendorGroup ||
+              selectedVendorGroup.isOutOfRange || selectedVendorGroup.distanceKm == null) &&
               styles.disabledButton,
             pressed &&
               address &&
               !isPlacingOrder &&
               customerId &&
-              vendorOrderGroups.length > 0 &&
-              !vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null) &&
+              !!selectedVendorGroup &&
+              !selectedVendorGroup.isOutOfRange && selectedVendorGroup.distanceKm != null &&
               styles.microInteractionState,
           ]}
         >
@@ -2121,7 +2116,7 @@ export default function CheckoutScreen() {
                 styles.stickyButtonText
               }
             >
-              Place Order
+              Place order for this store
             </Text>
           )}
         </Pressable>
@@ -2223,10 +2218,7 @@ export default function CheckoutScreen() {
                   styles.successOrderCountText
                 }
               >
-                {createdOrders?.length ===
-                1
-                  ? 'Your order has been sent to the store.'
-                  : `${createdOrders?.length} vendor orders have been created.`}
+                Your selected store order has been sent.
               </Text>
 
               {createdOrders?.map(
@@ -2370,30 +2362,48 @@ export default function CheckoutScreen() {
                 )
               )}
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.returnShoppingButton,
-                  pressed &&
-                    styles.microInteractionState,
-                ]}
-                onPress={() => {
-                  setCreatedOrders(
-                    null
-                  );
-
-                  router.replace(
-                    '/'
-                  );
-                }}
-              >
-                <Text
-                  style={
-                    styles.returnShoppingButtonText
-                  }
+              {cartItems.length > 0 ? (
+                <>
+                  <Text style={styles.remainingStoresText}>
+                    {vendorOrderGroups.length} store{vendorOrderGroups.length === 1 ? '' : 's'} remaining in your cart.
+                  </Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.trackOrderInlineButton,
+                      pressed && styles.microInteractionState,
+                    ]}
+                    onPress={() => setCreatedOrders(null)}
+                  >
+                    <Text style={styles.trackOrderInlineButtonText}>Place next store order</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.returnShoppingButton,
+                      pressed && styles.microInteractionState,
+                    ]}
+                    onPress={() => {
+                      clearCart();
+                      setCreatedOrders(null);
+                      router.replace('/');
+                    }}
+                  >
+                    <Text style={styles.returnShoppingButtonText}>Cancel remaining store orders</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.returnShoppingButton,
+                    pressed && styles.microInteractionState,
+                  ]}
+                  onPress={() => {
+                    setCreatedOrders(null);
+                    router.replace('/');
+                  }}
                 >
-                  Continue Shopping
-                </Text>
-              </Pressable>
+                  <Text style={styles.returnShoppingButtonText}>Continue shopping</Text>
+                </Pressable>
+              )}
             </ScrollView>
           </Animated.View>
         </View>
@@ -2722,6 +2732,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+  },
+
+  storeSelectButton: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DCE5DF',
+    backgroundColor: '#FFFFFF',
+  },
+  storeSelectButtonActive: {
+    backgroundColor: '#EAF8EF',
+    borderColor: '#168A4A',
+  },
+  storeSelectButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  storeSelectButtonTextActive: {
+    color: '#168A4A',
+  },
+  remainingStoresText: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 12,
+    textAlign: 'center',
   },
 
   vendorStoreTitle: {

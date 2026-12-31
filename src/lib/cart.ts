@@ -124,13 +124,6 @@ export function subscribeCart(listener: () => void) {
 export function addToCart(product: any) {
   if (!product || !product.id) return false;
 
-  const productVendorId = String(product.vendor_id || '');
-  const existingVendorId = cart.length > 0 ? String(cart[0].vendor_id || '') : '';
-
-  if (existingVendorId && productVendorId && existingVendorId !== productVendorId) {
-    return false;
-  }
-
   const cartKey = String(product.cart_key || product.id);
   const existingItem = cart.find((item) => String(item.cart_key || item.id) === cartKey);
 
@@ -228,6 +221,19 @@ export function removeFromCart(productKey: string) {
     saveCartLocally();
     notifyCartChange();
   }
+}
+
+export function removeVendorFromCart(vendorId: string) {
+  const normalizedVendorId = String(vendorId);
+  const remainingItems = cart.filter(
+    item => String(item.vendor_id) !== normalizedVendorId
+  );
+
+  if (remainingItems.length === cart.length) return;
+
+  cart = remainingItems;
+  saveCartLocally();
+  notifyCartChange();
 }
 
 export function clearCart() {
