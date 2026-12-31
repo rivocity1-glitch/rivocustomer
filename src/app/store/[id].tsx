@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  Alert,
   Animated,
   Dimensions,
   FlatList,
@@ -97,6 +98,48 @@ interface ProductGroup {
   key: string;
   products: Product[];
 }
+
+// Practical cross-sell pairings. Suggestions are limited to products actually
+// available in this same store; no catalogue items or prices are fabricated.
+function getCommonAddOnSuggestions(product: Product, availableProducts: Product[], cartIds: string[]): Product[] {
+  const source = `${product.name} ${product.brand || ''} ${product.description || ''}`.toLowerCase();
+  const groups: Array<{ trigger: RegExp; candidates: RegExp[] }> = [
+    { trigger: /face\s*wash|facial\s*cleanser|face\s*cleanser/, candidates: [/face\s*towel|facial\s*towel/, /tissue|wet\s*wipes?/, /moisturi[sz]er|face\s*cream|odour\s*cream/] },
+    { trigger: /hand\s*wash|hand\s*soap/, candidates: [/tissue|paper\s*towel/, /hand\s*towel|napkin/, /hand\s*saniti[sz]er/] },
+    { trigger: /shampoo|conditioner/, candidates: [/hair\s*oil|serum/, /comb|hair\s*brush/, /towel/] },
+    { trigger: /toothpaste|tooth\s*paste/, candidates: [/toothbrush/, /mouthwash/, /dental\s*floss|tongue\s*cleaner/] },
+    { trigger: /dishwash|utensil\s*wash|dish\s*wash/, candidates: [/scrub|scourer|steel\s*wool/, /dish\s*cloth|sponge/, /gloves/] },
+    { trigger: /floor\s*clean|toilet\s*clean|bathroom\s*clean|phenyl/, candidates: [/cleaning\s*brush|toilet\s*brush/, /gloves/, /floor\s*cloth|wiper/] },
+    { trigger: /detergent|washing\s*powder|fabric\s*wash/, candidates: [/fabric\s*softener|conditioner/, /stain\s*remover/, /cloth\s*clips|clothes\s*clips/] },
+    { trigger: /tea|coffee/, candidates: [/sugar|jaggery/, /biscuits?\s*|cookies?/, /milk\s*powder/] },
+    { trigger: /bread|toast/, candidates: [/butter|margarine/, /jam|spread/, /peanut\s*butter/] },
+    { trigger: /milk|curd|yogurt/, candidates: [/bread|toast|bun/, /cornflakes|muesli|oats/, /biscuits?/] },
+    { trigger: /rice|atta|wheat\s*flour/, candidates: [/dal|lentil|pulses?/, /cooking\s*oil/, /spices?|masala/] },
+    { trigger: /chips|namkeen|snack/, candidates: [/soft\s*drink|juice/, /dip|sauce|ketchup/, /biscuits?/] },
+    { trigger: /body\s*wash|bathing\s*soap|bath\s*soap/, candidates: [/loofah|bath\s*sponge/, /body\s*lotion|moisturi[sz]er/, /towel/] },
+    { trigger: /deodorant|perfume/, candidates: [/body\s*wash|soap/, /talcum\s*powder|body\s*powder/, /wet\s*wipes?/] },
+    { trigger: /sanitary\s*pad|menstrual\s*pad/, candidates: [/panty\s*liner/, /intimate\s*wipes?/, /disposal\s*bags?/] },
+    { trigger: /baby\s*diaper|diapers?/, candidates: [/baby\s*wipes?/, /diaper\s*rash\s*cream/, /baby\s*powder/] },
+  ];
+  const matched = groups.filter(group => group.trigger.test(source));
+  if (!matched.length) return [];
+  const used = new Set<string>(cartIds.map(String));
+  used.add(String(product.id));
+  const scored = availableProducts
+    .filter(candidate => candidate.id !== product.id && !used.has(String(candidate.id)) && Number(candidate.stock || 0) > 0)
+    .map(candidate => {
+      const text = `${candidate.name} ${candidate.brand || ''} ${candidate.description || ''}`.toLowerCase();
+      let score = 0;
+      matched.forEach(group => group.candidates.forEach((pattern, index) => {
+        if (pattern.test(text)) score = Math.max(score, 10 - index);
+      }));
+      return { candidate, score };
+    })
+    .filter(row => row.score > 0)
+    .sort((a, b) => b.score - a.score || a.candidate.name.localeCompare(b.candidate.name));
+  return scored.slice(0, 2).map(row => row.candidate);
+}
+
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -2299,9 +2342,29 @@ export default function StoreScreen() {
     useCallback(
       (product: Product) => {
         if (isOutOfDeliveryRange) return;
-        addToCart(product);
+        const added = addToCart(product);
+        if (!added) return;
+        const suggestions = getCommonAddOnSuggestions(
+          product,
+          products,
+          getCart().map(item => String(item.id))
+        );
+        if (suggestions.length) {
+          Alert.alert(
+            'Complete your purchase',
+            `Customers often pair ${product.name} with:`,
+            [
+              ...suggestions.map(suggestion => ({
+                text: `Add ${suggestion.name} · ₹${Number(suggestion.price || 0).toFixed(0)}`,
+                onPress: () => { addToCart(suggestion); },
+              })),
+              { text: 'No thanks', style: 'cancel' as const },
+            ],
+            { cancelable: true }
+          );
+        }
       },
-      [isOutOfDeliveryRange]
+      [isOutOfDeliveryRange, products]
     );
 
   if (loading) {
