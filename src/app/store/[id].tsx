@@ -101,43 +101,99 @@ interface ProductGroup {
 
 // Practical cross-sell pairings. Suggestions are limited to products actually
 // available in this same store; no catalogue items or prices are fabricated.
+// Suggestions are intentionally allow-listed to the active RIVO.CITY store catalogue
+// verified in Supabase. Products outside this exact list are never suggested.
 function getCommonAddOnSuggestions(product: Product, availableProducts: Product[], cartIds: string[]): Product[] {
-  const source = `${product.name} ${product.brand || ''} ${product.description || ''}`.toLowerCase();
-  const groups: Array<{ trigger: RegExp; candidates: RegExp[] }> = [
-    { trigger: /face\s*wash|facial\s*cleanser|face\s*cleanser/, candidates: [/face\s*towel|facial\s*towel/, /tissue|wet\s*wipes?/, /moisturi[sz]er|face\s*cream|odour\s*cream/] },
-    { trigger: /hand\s*wash|hand\s*soap/, candidates: [/tissue|paper\s*towel/, /hand\s*towel|napkin/, /hand\s*saniti[sz]er/] },
-    { trigger: /shampoo|conditioner/, candidates: [/hair\s*oil|serum/, /comb|hair\s*brush/, /towel/] },
-    { trigger: /toothpaste|tooth\s*paste/, candidates: [/toothbrush/, /mouthwash/, /dental\s*floss|tongue\s*cleaner/] },
-    { trigger: /dishwash|utensil\s*wash|dish\s*wash/, candidates: [/scrub|scourer|steel\s*wool/, /dish\s*cloth|sponge/, /gloves/] },
-    { trigger: /floor\s*clean|toilet\s*clean|bathroom\s*clean|phenyl/, candidates: [/cleaning\s*brush|toilet\s*brush/, /gloves/, /floor\s*cloth|wiper/] },
-    { trigger: /detergent|washing\s*powder|fabric\s*wash/, candidates: [/fabric\s*softener|conditioner/, /stain\s*remover/, /cloth\s*clips|clothes\s*clips/] },
-    { trigger: /tea|coffee/, candidates: [/sugar|jaggery/, /biscuits?\s*|cookies?/, /milk\s*powder/] },
-    { trigger: /bread|toast/, candidates: [/butter|margarine/, /jam|spread/, /peanut\s*butter/] },
-    { trigger: /milk|curd|yogurt/, candidates: [/bread|toast|bun/, /cornflakes|muesli|oats/, /biscuits?/] },
-    { trigger: /rice|atta|wheat\s*flour/, candidates: [/dal|lentil|pulses?/, /cooking\s*oil/, /spices?|masala/] },
-    { trigger: /chips|namkeen|snack/, candidates: [/soft\s*drink|juice/, /dip|sauce|ketchup/, /biscuits?/] },
-    { trigger: /body\s*wash|bathing\s*soap|bath\s*soap/, candidates: [/loofah|bath\s*sponge/, /body\s*lotion|moisturi[sz]er/, /towel/] },
-    { trigger: /deodorant|perfume/, candidates: [/body\s*wash|soap/, /talcum\s*powder|body\s*powder/, /wet\s*wipes?/] },
-    { trigger: /sanitary\s*pad|menstrual\s*pad/, candidates: [/panty\s*liner/, /intimate\s*wipes?/, /disposal\s*bags?/] },
-    { trigger: /baby\s*diaper|diapers?/, candidates: [/baby\s*wipes?/, /diaper\s*rash\s*cream/, /baby\s*powder/] },
-  ];
-  const matched = groups.filter(group => group.trigger.test(source));
-  if (!matched.length) return [];
+  const combinations: Record<string, string[]> = {
+    // Face wash -> everyday bathing / hygiene add-ons
+    '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    'c4646d31-6e78-4992-953d-6eacae7a81b0': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    // Hand wash -> bathing soap / face wash
+    '540da44c-9fce-4f5c-bee9-0f8202f43a80': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+      '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d',
+    ],
+    'a5fd15d3-85b5-427b-8b3c-ea4144337de9': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+      '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d',
+    ],
+    // Shampoo -> bathing essentials
+    'e9b3143a-36fa-4c4a-a411-aeca2baaf10c': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    'e68b99cc-9194-4b69-89d8-d54b379fc44c': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    '7d909e82-d315-429d-81df-67d1d491d50e': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    // Milk <-> biscuits
+    '5d2fd89b-1cb8-4632-9b2e-2ed776d43e39': [
+      'a29d6182-d2b8-4724-823e-734b89b48fb6',
+    ],
+    'a29d6182-d2b8-4724-823e-734b89b48fb6': [
+      '5d2fd89b-1cb8-4632-9b2e-2ed776d43e39',
+    ],
+    // Atta <-> salt and cooking spices
+    'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74': [
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '194d3dd0-51e9-432a-a550-3a24aeac3ff1': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '3d35671c-9fa8-4fc7-abc1-8032ca6afda6': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '1e194776-3e31-46a5-b5b9-0e849ca46af6': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    'ae2ffb10-7100-4099-9c7c-0b5583256630': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+    ],
+  };
+  const allowedIds = combinations[String(product.id)] || [];
+  if (!allowedIds.length) return [];
   const used = new Set<string>(cartIds.map(String));
   used.add(String(product.id));
-  const scored = availableProducts
-    .filter(candidate => candidate.id !== product.id && !used.has(String(candidate.id)) && Number(candidate.stock || 0) > 0)
-    .map(candidate => {
-      const text = `${candidate.name} ${candidate.brand || ''} ${candidate.description || ''}`.toLowerCase();
-      let score = 0;
-      matched.forEach(group => group.candidates.forEach((pattern, index) => {
-        if (pattern.test(text)) score = Math.max(score, 10 - index);
-      }));
-      return { candidate, score };
-    })
-    .filter(row => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.candidate.name.localeCompare(b.candidate.name));
-  return scored.slice(0, 2).map(row => row.candidate);
+  const availableById = new Map(availableProducts.map(candidate => [String(candidate.id), candidate]));
+  return allowedIds
+    .filter(id => !used.has(id))
+    .map(id => availableById.get(id))
+    .filter((candidate): candidate is Product => !!candidate && candidate.status === 'active' && Number(candidate.stock || 0) > 0)
+    .slice(0, 2);
 }
 
 
