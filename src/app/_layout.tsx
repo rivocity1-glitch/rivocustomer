@@ -356,7 +356,7 @@ export default function RootLayout() {
               else Linking.openURL(target).catch(() => {});
             }
           }}
-          style={[styles.notificationBanner, { top: Math.max(insets.top, 10) + 6 }]}
+          style={[styles.notificationBanner, { top: 6 }]}
         >
           <View style={styles.notificationBannerIcon}>
             <Ionicons name="notifications-outline" size={18} color="#0D0D0D" />

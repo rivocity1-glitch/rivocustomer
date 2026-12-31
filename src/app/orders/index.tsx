@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
   View
 } from 'react-native';
 import { addToCart, clearCart, increaseQuantity } from "../../lib/cart";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 
 interface Order {
@@ -32,6 +32,9 @@ interface OrderItemFetch {
     id: string;
     name: string;
     price: number;
+    mrp?: number | null;
+    image_url?: string | null;
+    stock?: number | null;
     vendor_id: string;
     status?: string;
   } | null;
@@ -39,6 +42,9 @@ interface OrderItemFetch {
     id: string;
     name: string;
     price: number;
+    mrp?: number | null;
+    image_url?: string | null;
+    stock?: number | null;
     vendor_id: string;
     status?: string;
   } | null;
@@ -178,6 +184,9 @@ export default function OrdersScreen() {
             id,
             name,
             price,
+            mrp,
+            image_url,
+            stock,
             vendor_id,
             status
           )
@@ -194,7 +203,7 @@ export default function OrdersScreen() {
       const rawItems = orderItems as unknown as OrderItemFetch[];
       const validItems = rawItems.filter((item) => {
         const prod = item.products || item.product;
-        return Boolean(prod) && (!prod?.status || prod.status.toLowerCase() === 'active');
+        return Boolean(prod) && (!prod?.status || prod.status.toLowerCase() === 'active') && Number(prod?.stock || 0) > 0;
       });
 
       if (validItems.length === 0) {
@@ -227,6 +236,9 @@ export default function OrdersScreen() {
           vendor_id: prod.vendor_id,
           name: prod.name,
           price: prod.price,
+          mrp: prod.mrp,
+          image_url: prod.image_url,
+          stock: prod.stock,
         });
 
         if (item.quantity > 1) {
@@ -365,7 +377,7 @@ export default function OrdersScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['bottom']}>
         <View style={styles.headerContainer}>
           <Text style={styles.headerTitle}>My Orders</Text>
         </View>
@@ -389,7 +401,7 @@ export default function OrdersScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom']}>
       <View style={styles.headerContainer}>
         <Text style={styles.headerTitle}>My Orders</Text>
         <Text style={styles.headerSubtitle}>Real-time quick commerce logs</Text>
@@ -429,7 +441,7 @@ export default function OrdersScreen() {
           </View>
           {filteredActiveOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
-              <Text style={styles.emptyStateIcon}>🛵</Text>
+              <Text style={styles.emptyStateIcon}>ACTIVE</Text>
               <Text style={styles.emptyStateTitle}>No ongoing orders</Text>
               <Text style={styles.emptyStateSubtext}>Your packages will show up live here once placed.</Text>
             </View>
@@ -448,7 +460,7 @@ export default function OrdersScreen() {
           </View>
           {filteredPastOrders.length === 0 ? (
             <View style={styles.emptyStateContainer}>
-              <Text style={styles.emptyStateIcon}>📦</Text>
+              <Text style={styles.emptyStateIcon}>PAST</Text>
               <Text style={styles.emptyStateTitle}>No order history</Text>
               <Text style={styles.emptyStateSubtext}>Looks like you haven't bought anything from Rivo stores yet.</Text>
             </View>
@@ -463,7 +475,7 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  headerContainer: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#EEF2F4' },
+  headerContainer: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#EEF2F4' },
   headerTitle: { fontSize: 27, fontWeight: '900', color: '#0D0D0D', letterSpacing: -0.8 },
   headerSubtitle: {
     fontSize: 13,

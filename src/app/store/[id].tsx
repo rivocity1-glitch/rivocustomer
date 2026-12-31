@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  Alert,
   Animated,
   Dimensions,
   FlatList,
@@ -97,6 +98,104 @@ interface ProductGroup {
   key: string;
   products: Product[];
 }
+
+// Practical cross-sell pairings. Suggestions are limited to products actually
+// available in this same store; no catalogue items or prices are fabricated.
+// Suggestions are intentionally allow-listed to the active RIVO.CITY store catalogue
+// verified in Supabase. Products outside this exact list are never suggested.
+function getCommonAddOnSuggestions(product: Product, availableProducts: Product[], cartIds: string[]): Product[] {
+  const combinations: Record<string, string[]> = {
+    // Face wash -> everyday bathing / hygiene add-ons
+    '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    'c4646d31-6e78-4992-953d-6eacae7a81b0': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    // Hand wash -> bathing soap / face wash
+    '540da44c-9fce-4f5c-bee9-0f8202f43a80': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+      '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d',
+    ],
+    'a5fd15d3-85b5-427b-8b3c-ea4144337de9': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+      '6f2d4dbf-8212-4a32-ad7e-d4bf3e85501d',
+    ],
+    // Shampoo -> bathing essentials
+    'e9b3143a-36fa-4c4a-a411-aeca2baaf10c': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    'e68b99cc-9194-4b69-89d8-d54b379fc44c': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    '7d909e82-d315-429d-81df-67d1d491d50e': [
+      '13e7365b-a4ea-436b-ba61-9e4ad915c91f',
+      '89622c0e-98eb-4189-82c8-22ad4c486f5c',
+      '39e4c6e1-3009-43c2-99d9-429caa4c1107',
+    ],
+    // Milk <-> biscuits
+    '5d2fd89b-1cb8-4632-9b2e-2ed776d43e39': [
+      'a29d6182-d2b8-4724-823e-734b89b48fb6',
+    ],
+    'a29d6182-d2b8-4724-823e-734b89b48fb6': [
+      '5d2fd89b-1cb8-4632-9b2e-2ed776d43e39',
+    ],
+    // Atta <-> salt and cooking spices
+    'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74': [
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '194d3dd0-51e9-432a-a550-3a24aeac3ff1': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '3d35671c-9fa8-4fc7-abc1-8032ca6afda6': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    '1e194776-3e31-46a5-b5b9-0e849ca46af6': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      'ae2ffb10-7100-4099-9c7c-0b5583256630',
+    ],
+    'ae2ffb10-7100-4099-9c7c-0b5583256630': [
+      'c620b9d0-23ac-4471-ad34-5d3ca0b2ee74',
+      '194d3dd0-51e9-432a-a550-3a24aeac3ff1',
+      '3d35671c-9fa8-4fc7-abc1-8032ca6afda6',
+      '1e194776-3e31-46a5-b5b9-0e849ca46af6',
+    ],
+  };
+  const allowedIds = combinations[String(product.id)] || [];
+  if (!allowedIds.length) return [];
+  const used = new Set<string>(cartIds.map(String));
+  used.add(String(product.id));
+  const availableById = new Map(availableProducts.map(candidate => [String(candidate.id), candidate]));
+  return allowedIds
+    .filter(id => !used.has(id))
+    .map(id => availableById.get(id))
+    .filter((candidate): candidate is Product => !!candidate && candidate.status === 'active' && Number(candidate.stock || 0) > 0)
+    .slice(0, 2);
+}
+
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -1461,6 +1560,15 @@ export default function StoreScreen() {
     setCartItems,
   ] = useState(getCart());
 
+  const [addOnSuggestions, setAddOnSuggestions] = useState<Product[]>([]);
+  const [isAddOnModalVisible, setIsAddOnModalVisible] = useState(false);
+
+  useEffect(() => {
+    if (!isAddOnModalVisible) return;
+    const timeout = setTimeout(() => setIsAddOnModalVisible(false), 4500);
+    return () => clearTimeout(timeout);
+  }, [isAddOnModalVisible, addOnSuggestions]);
+
   const [
     loading,
     setLoading,
@@ -1909,7 +2017,7 @@ export default function StoreScreen() {
     const prodPromise =
       supabase
         .from('products')
-        .select('id, name, description, price, mrp, image_url, hide_shared_image, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
+        .select('id, name, brand, description, price, mrp, image_url, hide_shared_image, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
         .eq('vendor_id', vendorId)
         .eq('status', 'active')
         .gt('stock', 0)
@@ -2190,7 +2298,7 @@ export default function StoreScreen() {
 
   const filteredProducts =
     useMemo(() => {
-      const query = searchQuery.trim().toLowerCase();
+      const queryTokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
       return products.filter((p) => {
         const searchable = [
           p.name,
@@ -2200,7 +2308,9 @@ export default function StoreScreen() {
           p.weight,
           p.packaging_type
         ].filter(Boolean).join(' ').toLowerCase();
-        const matchesSearch = !query || searchable.includes(query);
+        // Match each search term independently so brand, size and product-name
+        // words can be entered in any order without widening beyond this store.
+        const matchesSearch = queryTokens.length === 0 || queryTokens.every(token => searchable.includes(token));
         const matchesCategory = selectedCategory
           ? p.category_id === selectedCategory
           : true;
@@ -2299,9 +2409,19 @@ export default function StoreScreen() {
     useCallback(
       (product: Product) => {
         if (isOutOfDeliveryRange) return;
-        addToCart(product);
+        const added = addToCart(product);
+        if (!added) return;
+        const suggestions = getCommonAddOnSuggestions(
+          product,
+          products,
+          getCart().map(item => String(item.id))
+        );
+        if (suggestions.length) {
+          setAddOnSuggestions(suggestions);
+          setIsAddOnModalVisible(true);
+        }
       },
-      [isOutOfDeliveryRange]
+      [isOutOfDeliveryRange, products]
     );
 
   if (loading) {
@@ -2980,6 +3100,65 @@ export default function StoreScreen() {
           </Pressable>
         </Animated.View>
       )}
+
+      {isAddOnModalVisible && addOnSuggestions.length > 0 && (
+        <View style={styles.addOnToast} pointerEvents="box-none">
+          <View style={styles.addOnToastCard}>
+            <View style={styles.addOnToastAccent} />
+            <View style={styles.addOnToastContent}>
+              <View style={styles.addOnToastTopRow}>
+                <Text style={styles.addOnToastEyebrow}>GOES WELL WITH</Text>
+                <Pressable
+                  onPress={() => setIsAddOnModalVisible(false)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss suggestion"
+                >
+                  <Ionicons name="close" size={16} color="#64748B" />
+                </Pressable>
+              </View>
+              <View style={styles.addOnToastProductRow}>
+                {addOnSuggestions[0].image_url ? (
+                  <Image
+                    source={{ uri: addOnSuggestions[0].image_url }}
+                    style={styles.addOnToastImage}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={[styles.addOnToastImage, styles.addOnToastImageFallback]}>
+                    <Ionicons name="cube-outline" size={18} color="#94A3B8" />
+                  </View>
+                )}
+                <View style={styles.addOnToastDetails}>
+                  <Text numberOfLines={1} style={styles.addOnToastName}>
+                    {addOnSuggestions[0].name}
+                  </Text>
+                  <Text style={styles.addOnToastPrice}>
+                    ₹{Number(addOnSuggestions[0].price || 0).toFixed(0)}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    addToCart(addOnSuggestions[0]);
+                    setIsAddOnModalVisible(false);
+                  }}
+                  style={({ pressed }) => [styles.addOnToastAddButton, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${addOnSuggestions[0].name} to cart`}
+                >
+                  <Ionicons name="add" size={15} color="#FFFFFF" />
+                  <Text style={styles.addOnToastAddText}>ADD</Text>
+                </Pressable>
+              </View>
+              {addOnSuggestions.length > 1 && (
+                <Text style={styles.addOnToastMoreText}>
+                  +{addOnSuggestions.length - 1} more suggestion{addOnSuggestions.length > 2 ? 's' : ''}
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -2987,6 +3166,103 @@ export default function StoreScreen() {
 // --- STYLES ---
 const styles =
   StyleSheet.create({
+    addOnToast: {
+      position: 'absolute',
+      left: 12,
+      bottom: 92,
+      width: 258,
+      maxWidth: '78%',
+      zIndex: 1000,
+      elevation: 12,
+    },
+    addOnToastCard: {
+      flexDirection: 'row',
+      overflow: 'hidden',
+      backgroundColor: '#FFFFFF',
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: '#E5EEE8',
+      shadowColor: '#0F172A',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.16,
+      shadowRadius: 12,
+    },
+    addOnToastAccent: {
+      width: 4,
+      backgroundColor: '#16A34A',
+    },
+    addOnToastContent: {
+      flex: 1,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    addOnToastTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 5,
+    },
+    addOnToastEyebrow: {
+      color: '#168A4A',
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.7,
+    },
+    addOnToastProductRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    addOnToastImage: {
+      width: 38,
+      height: 38,
+      borderRadius: 8,
+      backgroundColor: '#FFFFFF',
+      borderWidth: 1,
+      borderColor: '#EEF2F4',
+    },
+    addOnToastImageFallback: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addOnToastDetails: {
+      flex: 1,
+      minWidth: 0,
+    },
+    addOnToastName: {
+      color: '#17212B',
+      fontSize: 11,
+      lineHeight: 15,
+      fontWeight: '700',
+    },
+    addOnToastPrice: {
+      color: '#111827',
+      fontSize: 12,
+      fontWeight: '900',
+      marginTop: 2,
+    },
+    addOnToastAddButton: {
+      height: 30,
+      minWidth: 48,
+      paddingHorizontal: 7,
+      borderRadius: 9,
+      backgroundColor: '#168A4A',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 1,
+    },
+    addOnToastAddText: {
+      color: '#FFFFFF',
+      fontSize: 9,
+      fontWeight: '900',
+    },
+    addOnToastMoreText: {
+      color: '#64748B',
+      fontSize: 9,
+      marginTop: 5,
+      marginLeft: 45,
+    },
     container: { flex: 1, backgroundColor: '#F8FAFC' },
 
     topSectionContainer: {

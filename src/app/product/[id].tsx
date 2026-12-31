@@ -56,7 +56,6 @@ export default function ProductScreen() {
       .select('*')
       .eq('id', productId)
       .eq('status', 'active')
-      .gt('stock', 0)
       .maybeSingle();
 
     if (error) {
@@ -390,6 +389,7 @@ export default function ProductScreen() {
             <View style={styles.deliverySpeedBadge}><Text style={styles.deliverySpeedText}>⚡ 10 MINS</Text></View>
           </View>
           <Text style={styles.productTitleText}>{product.name}</Text>
+          {availableStock === 0 && <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}><Text style={{ color: '#B91C1C', fontWeight: '800', fontSize: 13 }}>This product is currently out of stock.</Text><Text style={{ color: '#7F1D1D', fontSize: 12, marginTop: 4 }}>You can choose an available alternative from the same store below.</Text></View>}
           {product.is_exclusive === true && <View style={{ alignSelf: 'flex-start', marginTop: 10, backgroundColor: '#0D0D0D', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}><Text style={{ color: '#A8E63A', fontSize: 11, fontWeight: '900' }}>RIVO EXCLUSIVE</Text></View>}
           {product.allow_loose_quantity === true && <View style={{ marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0' }}>
             <Text style={{ color: '#166534', fontWeight: '800', fontSize: 14 }}>Order loose quantity</Text>
@@ -488,7 +488,7 @@ export default function ProductScreen() {
           <View style={styles.infoGridRow}><Text style={styles.infoGridLabel}>Disclaimer</Text><Text style={styles.infoGridValueFallback}>Every effort is made to maintain accuracy.</Text></View>
         </View>
 
-        {relatedProducts.length > 0 && <View style={styles.relatedProductsWrapper}><Text style={styles.sectionHeadingText}>More from this store</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.relatedScrollContent}>{relatedProducts.map(item => <Pressable key={item.id} onPress={() => router.push(`/product/${item.id}`)} style={styles.placeholderRelatedCard}><View style={styles.placeholderMiniImage}>{parseProductImages(item.image_url)[0] ? <Image source={{ uri: parseProductImages(item.image_url)[0] }} style={styles.relatedProductMiniImage} resizeMode="contain" /> : <Text style={styles.placeholderBoxIcon}>📦</Text>}</View><Text style={styles.placeholderCardTitle} numberOfLines={1}>{item.name}</Text><Text style={styles.placeholderCardPrice}>₹{item.price}</Text></Pressable>)}</ScrollView></View>}
+        {relatedProducts.length > 0 && <View style={styles.relatedProductsWrapper}><Text style={styles.sectionHeadingText}>{availableStock === 0 ? 'Available alternatives from this store' : 'More from this store'}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.relatedScrollContent}>{relatedProducts.map(item => <Pressable key={item.id} onPress={() => router.push(`/product/${item.id}`)} style={styles.placeholderRelatedCard}><View style={styles.placeholderMiniImage}>{parseProductImages(item.image_url)[0] ? <Image source={{ uri: parseProductImages(item.image_url)[0] }} style={styles.relatedProductMiniImage} resizeMode="contain" /> : <Text style={styles.placeholderBoxIcon}>📦</Text>}</View><Text style={styles.placeholderCardTitle} numberOfLines={1}>{item.name}</Text><Text style={styles.placeholderCardPrice}>₹{item.price}</Text></Pressable>)}</ScrollView></View>}
       </ScrollView>
 
       <View style={styles.stickyActionFooterBar}><View style={styles.footerPricingDisplayArea}><Text style={styles.footerTotalPriceText}>₹{sellingPrice}</Text><Text style={styles.footerMutedSubtitle}>Inclusive of standard retail taxes</Text></View><Pressable disabled={availableStock === 0 || (variantSelectionRequired && !selectedVariant)} onPress={addProductToCart} style={[styles.primaryActionButton, availableStock === 0 || (variantSelectionRequired && !selectedVariant) ? styles.disabledStateButton : styles.activeStateButton]}><Text style={styles.primaryActionButtonTextLabel}>{availableStock === 0 ? 'Out Of Stock' : isInCart ? 'View Cart' : product.allow_loose_quantity === true ? 'Add selected quantity' : 'Add To Cart'}</Text></Pressable></View>
