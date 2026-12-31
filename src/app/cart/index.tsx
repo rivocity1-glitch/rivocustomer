@@ -547,7 +547,7 @@ export default function CartScreen() {
     return (
       <View style={styles.emptyContainer}>
         <View style={styles.emptyIconWrapper}>
-          <Text style={styles.emptyIcon}>🛒</Text>
+          <Text style={styles.emptyIcon}>Cart</Text>
         </View>
 
         <Text style={styles.emptyTitle}>
@@ -601,7 +601,7 @@ export default function CartScreen() {
               {cartItems.length === 1
                 ? 'item'
                 : 'items'}{' '}
-              inside Rivo instant delivery
+              in your cart
             </Text>
           </View>
         </View>
@@ -613,10 +613,6 @@ export default function CartScreen() {
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
             <View style={styles.cartCard}>
-              <View
-                style={styles.swipeLeftBarIndicator}
-              />
-
               <View
                 style={styles.cardMainContentArea}
               >
@@ -713,7 +709,7 @@ export default function CartScreen() {
                         styles.removeButtonText
                       }
                     >
-                      🗑️
+                      Remove
                     </Text>
                   </Pressable>
 
@@ -790,7 +786,7 @@ export default function CartScreen() {
                           <Image source={{ uri: suggestion.image_url }} style={{ width: '100%', height: 76, borderRadius: 9 }} resizeMode="contain" />
                         ) : (
                           <View style={{ height: 76, borderRadius: 9, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
-                            <Text style={{ fontSize: 24 }}>📦</Text>
+                            <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: '#E2E8F0' }} />
                           </View>
                         )}
                         <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: '700', color: '#0D0D0D', marginTop: 7, minHeight: 32 }}>{suggestion.name}</Text>
@@ -812,38 +808,11 @@ export default function CartScreen() {
                     Bill Summary
                   </Text>
 
-                  <View
-                    style={styles.instantBadge}
-                  >
-                    <Text
-                      style={
-                        styles.instantBadgeText
-                      }
-                    >
-                      ⚡ SECURE CHECKOUT
-                    </Text>
-                  </View>
                 </View>
 
                 {/* ITEMS TOTAL */}
                 <View style={styles.billRow}>
-                  <View
-                    style={
-                      styles.labelRowWithIcon
-                    }
-                  >
-                    <Text
-                      style={styles.rowLeadIcon}
-                    >
-                      🛒
-                    </Text>
-
-                    <Text
-                      style={styles.billLabel}
-                    >
-                      Items Total (Subtotal)
-                    </Text>
-                  </View>
+                  <Text style={styles.billLabel}>Items Total (Subtotal)</Text>
 
                   <Text style={styles.billValue}>
                     ₹{itemsTotal}
@@ -852,23 +821,7 @@ export default function CartScreen() {
 
                 {/* DELIVERY PARTNER FEE */}
                 <View style={styles.billRow}>
-                  <View
-                    style={
-                      styles.labelRowWithIcon
-                    }
-                  >
-                    <Text
-                      style={styles.rowLeadIcon}
-                    >
-                      🛵
-                    </Text>
-
-                    <Text
-                      style={styles.billLabel}
-                    >
-                      Delivery Partner Fee
-                    </Text>
-                  </View>
+                  <Text style={styles.billLabel}>Delivery Partner Fee</Text>
 
                   <Text
                     style={[
@@ -887,23 +840,7 @@ export default function CartScreen() {
 
                 {/* PLATFORM FEE */}
                 <View style={styles.billRow}>
-                  <View
-                    style={
-                      styles.labelRowWithIcon
-                    }
-                  >
-                    <Text
-                      style={styles.rowLeadIcon}
-                    >
-                      🏢
-                    </Text>
-
-                    <Text
-                      style={styles.billLabel}
-                    >
-                      Platform Fee
-                    </Text>
-                  </View>
+                  <Text style={styles.billLabel}>Platform Fee</Text>
 
                   <Text style={styles.billValue}>
                     ₹{platformFee}
@@ -980,7 +917,7 @@ export default function CartScreen() {
             <Text
               style={styles.checkoutActionText}
             >
-              Proceed to Checkout ➔
+              Proceed to checkout
             </Text>
           </View>
         </Pressable>
@@ -1024,7 +961,7 @@ const styles = StyleSheet.create({
 
   headerSubtitle: {
     fontSize: 12,
-    color: '#22CC71',
+    color: '#168A4A',
     fontWeight: '700',
     marginTop: 1,
   },
@@ -1034,37 +971,27 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
 
-  cartCard: { backgroundColor: '#FFFFFF', borderRadius: 20, marginBottom: 14, borderWidth: 1, borderColor: '#E9EEF1', position: 'relative', overflow: 'hidden', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.025, shadowRadius: 10, elevation: 2 },
-
-  swipeLeftBarIndicator: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: 5,
-    backgroundColor: '#A8E63A',
-  },
+  cartCard: { backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: 10, borderWidth: 1, borderColor: '#E9EEF1' },
 
   cardMainContentArea: {
     flexDirection: 'row',
-    padding: 14,
-    paddingLeft: 18,
+    padding: 12,
     alignItems: 'center',
   },
 
   productThumbnailImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 14,
+    width: 58,
+    height: 58,
+    borderRadius: 10,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#EAEFF3',
   },
 
   fallbackThumbnailImageGraphic: {
-    width: 64,
-    height: 64,
-    borderRadius: 14,
+    width: 58,
+    height: 58,
+    borderRadius: 10,
     backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1110,32 +1037,33 @@ const styles = StyleSheet.create({
 
   rightActionPanelControlsColumn: {
     alignItems: 'flex-end',
-    gap: 8,
-    justifyContent: 'space-between',
+    gap: 7,
+    justifyContent: 'center',
   },
 
   removeButton: {
-    padding: 4,
+    paddingHorizontal: 2,
+    paddingVertical: 3,
     marginRight: 2,
   },
 
   removeButtonText: {
-    fontSize: 14,
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#94A3B8',
   },
 
   quantityContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#22CC71',
-    padding: 1,
+    backgroundColor: '#F5F7F6',
+    borderRadius: 8,
+    padding: 2,
   },
 
   quantityControlBtn: {
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
@@ -1151,17 +1079,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#0D0D0D',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     textAlign: 'center',
   },
 
-  billContainer: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: '#E8EDF1', shadowColor: '#0D0D0D', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.035, shadowRadius: 14, elevation: 2 },
+  billContainer: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E8EDF1' },
 
   billHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
 
   billTitle: {
@@ -1279,7 +1207,7 @@ const styles = StyleSheet.create({
   checkoutActionText: {
     color: '#FFFFFF',
     fontWeight: '800',
-    fontSize: 16,
+    fontSize: 14,
   },
 
   emptyContainer: {
