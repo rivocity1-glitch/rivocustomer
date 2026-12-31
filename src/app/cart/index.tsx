@@ -1072,7 +1072,7 @@ const styles = StyleSheet.create({
   quantityControlText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#22CC71',
+    color: '#168A4A',
   },
 
   quantityText: {
