@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 
-import { cart, CartItem, clearCart } from '../lib/cart';
+import { cart, CartItem, removeVendorFromCart, subscribeCart } from '../lib/cart';
 import { supabase } from '../lib/supabase';
 import { calculateBilling, DeliveryConfig } from '../utils/billing';
 import { calculateDistance } from '../utils/distance';
@@ -88,7 +88,13 @@ export default function CheckoutScreen() {
   const [createdOrders, setCreatedOrders] = useState<
     CreatedVendorOrderSummary[] | null
   >(null);
+  const [cartItems, setCartItems] = useState<CartItem[]>(cart.map(item => ({ ...item })));
+  const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const placeOrderLockRef = useRef(false);
+
+  useEffect(() => subscribeCart(() => {
+    setCartItems(cart.map(item => ({ ...item })));
+  }), []);
 
   const [platformFee, setPlatformFee] = useState(0);
   const [deliveryConfig, setDeliveryConfig] =
@@ -141,7 +147,7 @@ export default function CheckoutScreen() {
   const vendorOrderGroups: VendorOrderGroup[] = useMemo(() => {
     const groups = new Map<string, CartItem[]>();
 
-    cart.forEach(item => {
+    cartItems.forEach(item => {
       if (!item.vendor_id) {
         return;
       }
@@ -218,12 +224,27 @@ export default function CheckoutScreen() {
 
     return result;
   }, [
+    cartItems,
     vendorDataMap,
     address,
     platformFee,
     deliveryConfig,
     globalMaxDeliveryRadius,
   ]);
+
+  const selectedVendorGroup = vendorOrderGroups.find(
+    group => group.vendorId === selectedVendorId
+  ) ?? vendorOrderGroups[0] ?? null;
+
+  useEffect(() => {
+    if (!vendorOrderGroups.length) {
+      setSelectedVendorId(null);
+      return;
+    }
+    if (!selectedVendorId || !vendorOrderGroups.some(group => group.vendorId === selectedVendorId)) {
+      setSelectedVendorId(vendorOrderGroups[0].vendorId);
+    }
+  }, [vendorOrderGroups, selectedVendorId]);
 
   /*
    * AGGREGATED CUSTOMER BILL
@@ -459,7 +480,7 @@ export default function CheckoutScreen() {
        */
       const uniqueVendorIds = Array.from(
         new Set(
-          cart
+          cartItems
             .map(item =>
               item.vendor_id
                 ? String(item.vendor_id)
@@ -835,7 +856,7 @@ export default function CheckoutScreen() {
       /*
        * CART
        */
-      if (!cart.length) {
+      if (!cartItems.length) {
         Alert.alert(
           'Cart Empty',
           'Please add products before checkout.'
@@ -867,7 +888,7 @@ export default function CheckoutScreen() {
        * variant label and price are retained in the existing order item fields.
        */
       const selectedVariantIds = Array.from(new Set(
-        cart.map(item => item.variant_id).filter((value): value is string => !!value)
+        cartItems.map(item => item.variant_id).filter((value): value is string => !!value)
       ));
       if (selectedVariantIds.length > 0) {
         const { data: currentVariants, error: variantStockError } = await supabase
@@ -878,7 +899,7 @@ export default function CheckoutScreen() {
           throw new Error('Could not verify variant availability. Please try again.');
         }
         const variantById = new Map((currentVariants || []).map((variant: any) => [variant.id, variant]));
-        const unavailable = cart.find(item => {
+        const unavailable = cartItems.find(item => {
           if (!item.variant_id) return false;
           const variant: any = variantById.get(item.variant_id);
           return !variant || variant.status !== 'active' || Number(variant.stock || 0) < Number(item.quantity || 0);
@@ -900,7 +921,7 @@ export default function CheckoutScreen() {
        * checkout does not double-deduct inventory.
        */
       const standardProductIds = Array.from(new Set(
-        cart
+        cartItems
           .filter(item => !item.variant_id && !item.allow_loose_quantity)
           .map(item => item.id)
       ));
@@ -919,7 +940,7 @@ export default function CheckoutScreen() {
           (currentProducts || []).map((product: any) => [String(product.id), product])
         );
 
-        const unavailableProduct = cart.find(item => {
+        const unavailableProduct = cartItems.find(item => {
           if (item.variant_id || item.allow_loose_quantity) return false;
           const current: any = productById.get(String(item.id));
           return !current ||
@@ -939,7 +960,7 @@ export default function CheckoutScreen() {
       /*
        * VALIDATE THAT EVERY ITEM HAS A VENDOR
        */
-      const itemsWithoutVendor = cart.filter(
+      const itemsWithoutVendor = cartItems.filter(
         item => !item.vendor_id
       );
 
@@ -1200,7 +1221,7 @@ export default function CheckoutScreen() {
   /*
    * EMPTY CART
    */
-  if (!cart.length && !createdOrders) {
+  if (!cartItems.length && !createdOrders) {
     return (
       <View
         style={
@@ -1726,8 +1747,8 @@ export default function CheckoutScreen() {
                 styles.itemCountText
               }
             >
-              {cart.length}{' '}
-              {cart.length === 1
+              {cartItems.length}{' '}
+              {cartItems.length === 1
                 ? 'item'
                 : 'items'}
             </Text>
