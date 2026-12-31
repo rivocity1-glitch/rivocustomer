@@ -2289,7 +2289,7 @@ export default function StoreScreen() {
 
   const filteredProducts =
     useMemo(() => {
-      const queryTokens = searchQuery.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+      const queryTokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
       return products.filter((p) => {
         const searchable = [
           p.name,
