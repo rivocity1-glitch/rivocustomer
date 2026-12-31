@@ -10,7 +10,6 @@ import {
   Modal,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -334,15 +333,15 @@ export default function OrderTrackingScreen() {
 
   const getStatusIcon = (status: string) => {
     const iconMap: Record<string, string> = {
-      pending: '📝',
-      accepted: '✅',
-      preparing: '🍳',
-      packed: '📦',
-      out_for_delivery: '🛵',
-      delivered: '🎉',
-      cancelled: '✕',
+      pending: '•',
+      accepted: '•',
+      preparing: '•',
+      packed: '•',
+      out_for_delivery: '•',
+      delivered: '•',
+      cancelled: '•',
     };
-    return iconMap[status.toLowerCase()] || '🛍️';
+    return iconMap[status.toLowerCase()] || '•';
   };
 
   const formatTimestamp = (dateString: string) => {
@@ -392,7 +391,7 @@ export default function OrderTrackingScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <View style={styles.skeletonCircleButton} />
           <View style={{ gap: 6 }}>
@@ -411,7 +410,7 @@ export default function OrderTrackingScreen() {
 
   if (!order) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backButtonIcon}>
             <Text style={styles.backButtonTextSymbol}>←</Text>
@@ -434,7 +433,7 @@ export default function OrderTrackingScreen() {
   const showLiveMap = currentStatusStr === 'out_for_delivery';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Top Navigation Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={({ pressed }) => [styles.backButtonIcon, pressed && styles.pressedMicro]}>
@@ -555,7 +554,7 @@ export default function OrderTrackingScreen() {
               <View style={styles.mapGraphicBackground}>
                 <View style={[styles.mapRouteDottedPath, { width: '60%', top: '50%', left: '20%' }]} />
                 <View style={styles.mapRiderMarkerBubble}>
-                  <Text style={styles.mapMarkerIcon}>🛵</Text>
+                  <Text style={styles.mapMarkerIcon}>R</Text>
                 </View>
                 <View style={styles.mapCustomerMarkerBubble}>
                   <Text style={styles.mapMarkerIcon}>🏠</Text>
@@ -578,7 +577,7 @@ export default function OrderTrackingScreen() {
             <View style={styles.premiumEcosystemCard}>
               <View style={styles.cardHeaderFlex}>
                 <View style={styles.avatarCirclePlaceholder}>
-                  <Text style={styles.avatarEmojiSymbol}>🚴</Text>
+                  <Text style={styles.avatarEmojiSymbol}>R</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.cardPreHeading}>Delivery Partner</Text>
@@ -685,7 +684,7 @@ export default function OrderTrackingScreen() {
                 )}
                 {!!order.customer_addresses.landmark && (
                   <View style={styles.landmarkWrapperBox}>
-                    <Text style={styles.addressSubtext}>📍 Landmark reference: {order.customer_addresses.landmark}</Text>
+                    <Text style={styles.addressSubtext}>Landmark: {order.customer_addresses.landmark}</Text>
                   </View>
                 )}
                 <Text style={styles.addressCityBlockText}>
@@ -865,7 +864,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 14,
     paddingBottom: 18,
     borderBottomWidth: 1,
     borderBottomColor: '#EAEFF3',
