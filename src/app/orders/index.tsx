@@ -42,6 +42,9 @@ interface OrderItemFetch {
     id: string;
     name: string;
     price: number;
+    mrp?: number | null;
+    image_url?: string | null;
+    stock?: number | null;
     vendor_id: string;
     status?: string;
   } | null;
