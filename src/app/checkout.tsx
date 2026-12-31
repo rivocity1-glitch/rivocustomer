@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 
-import { cart, CartItem, removeVendorFromCart, subscribeCart } from '../lib/cart';
+import { cart, CartItem, clearCart, removeVendorFromCart, subscribeCart } from '../lib/cart';
 import { supabase } from '../lib/supabase';
 import { calculateBilling, DeliveryConfig } from '../utils/billing';
 import { calculateDistance } from '../utils/distance';
@@ -1778,6 +1778,20 @@ export default function CheckoutScreen() {
                   >
                     {group.storeName}
                   </Text>
+                  <Pressable
+                    onPress={() => setSelectedVendorId(group.vendorId)}
+                    style={[
+                      styles.storeSelectButton,
+                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonActive,
+                    ]}
+                  >
+                    <Text style={[
+                      styles.storeSelectButtonText,
+                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonTextActive,
+                    ]}>
+                      {selectedVendorGroup?.vendorId === group.vendorId ? 'Selected' : 'Choose'}
+                    </Text>
+                  </Pressable>
 
                 </View>
 
@@ -2087,7 +2101,7 @@ export default function CheckoutScreen() {
               styles.orderTotalTitleLabel
             }
           >
-            Order Total
+            Selected store total
           </Text>
 
           <Text
@@ -2096,9 +2110,7 @@ export default function CheckoutScreen() {
             }
           >
             ₹
-            {aggregateBilling.grandTotal.toFixed(
-              2
-            )}
+            {(selectedVendorGroup?.billing.grandTotal ?? 0).toFixed(2)}
           </Text>
         </View>
 
@@ -2110,23 +2122,23 @@ export default function CheckoutScreen() {
             !address ||
             isPlacingOrder ||
             !customerId ||
-            !vendorOrderGroups.length ||
-            vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)
+            !selectedVendorGroup ||
+            selectedVendorGroup.isOutOfRange || selectedVendorGroup.distanceKm == null
           }
           style={({ pressed }) => [
             styles.stickyOrderPlacementButton,
             (!address ||
               isPlacingOrder ||
               !customerId ||
-              !vendorOrderGroups.length ||
-              vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null)) &&
+              !selectedVendorGroup ||
+              selectedVendorGroup.isOutOfRange || selectedVendorGroup.distanceKm == null) &&
               styles.disabledButton,
             pressed &&
               address &&
               !isPlacingOrder &&
               customerId &&
-              vendorOrderGroups.length > 0 &&
-              !vendorOrderGroups.some(group => group.isOutOfRange || group.distanceKm == null) &&
+              !!selectedVendorGroup &&
+              !selectedVendorGroup.isOutOfRange && selectedVendorGroup.distanceKm != null &&
               styles.microInteractionState,
           ]}
         >
@@ -2141,7 +2153,7 @@ export default function CheckoutScreen() {
                 styles.stickyButtonText
               }
             >
-              Place Order
+              Place order for this store
             </Text>
           )}
         </Pressable>
@@ -2243,10 +2255,7 @@ export default function CheckoutScreen() {
                   styles.successOrderCountText
                 }
               >
-                {createdOrders?.length ===
-                1
-                  ? 'Your order has been sent to the store.'
-                  : `${createdOrders?.length} vendor orders have been created.`}
+                Your selected store order has been sent.
               </Text>
 
               {createdOrders?.map(
@@ -2390,30 +2399,48 @@ export default function CheckoutScreen() {
                 )
               )}
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.returnShoppingButton,
-                  pressed &&
-                    styles.microInteractionState,
-                ]}
-                onPress={() => {
-                  setCreatedOrders(
-                    null
-                  );
-
-                  router.replace(
-                    '/'
-                  );
-                }}
-              >
-                <Text
-                  style={
-                    styles.returnShoppingButtonText
-                  }
+              {cartItems.length > 0 ? (
+                <>
+                  <Text style={styles.remainingStoresText}>
+                    {vendorOrderGroups.length} store{vendorOrderGroups.length === 1 ? '' : 's'} remaining in your cart.
+                  </Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.trackOrderInlineButton,
+                      pressed && styles.microInteractionState,
+                    ]}
+                    onPress={() => setCreatedOrders(null)}
+                  >
+                    <Text style={styles.trackOrderInlineButtonText}>Place next store order</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.returnShoppingButton,
+                      pressed && styles.microInteractionState,
+                    ]}
+                    onPress={() => {
+                      clearCart();
+                      setCreatedOrders(null);
+                      router.replace('/');
+                    }}
+                  >
+                    <Text style={styles.returnShoppingButtonText}>Cancel remaining store orders</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.returnShoppingButton,
+                    pressed && styles.microInteractionState,
+                  ]}
+                  onPress={() => {
+                    setCreatedOrders(null);
+                    router.replace('/');
+                  }}
                 >
-                  Continue Shopping
-                </Text>
-              </Pressable>
+                  <Text style={styles.returnShoppingButtonText}>Continue shopping</Text>
+                </Pressable>
+              )}
             </ScrollView>
           </Animated.View>
         </View>
@@ -2742,6 +2769,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+  },
+
+  storeSelectButton: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DCE5DF',
+    backgroundColor: '#FFFFFF',
+  },
+  storeSelectButtonActive: {
+    backgroundColor: '#EAF8EF',
+    borderColor: '#168A4A',
+  },
+  storeSelectButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  storeSelectButtonTextActive: {
+    color: '#168A4A',
+  },
+  remainingStoresText: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 12,
+    textAlign: 'center',
   },
 
   vendorStoreTitle: {
