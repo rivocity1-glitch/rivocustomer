@@ -25,6 +25,7 @@ export default function InvoiceScreen() {
   const [invoice, setInvoice] = useState<any | null>(null);
   const [order, setOrder] = useState<any | null>(null);
   const [vendorProfile, setVendorProfile] = useState<any | null>(null);
+  const [customerProfile, setCustomerProfile] = useState<any | null>(null);
   const [address, setAddress] = useState<any | null>(null);
   const [itemsWithProducts, setItemsWithProducts] = useState<any[]>([]);
 
@@ -66,6 +67,23 @@ export default function InvoiceScreen() {
       setOrder(orderData);
 
       if (orderData) {
+        // Resolve the customer profile independently from the saved delivery
+        // address so invoices still show the buyer's name/contact details.
+        const { data: authData } = await supabase.auth.getUser();
+        let customerQuery = supabase
+          .from('customers')
+          .select('id, customer_name, email, phone');
+        if (orderData.customer_id) {
+          customerQuery = customerQuery.eq('id', orderData.customer_id);
+        } else if (authData?.user?.id) {
+          customerQuery = customerQuery.eq('auth_user_id', authData.user.id);
+        }
+        const { data: customerData, error: customerErr } = await customerQuery.maybeSingle();
+        if (customerErr) {
+          console.warn('Unable to load invoice customer profile:', customerErr.message);
+        } else {
+          setCustomerProfile(customerData);
+        }
         // Step 4: Using order.vendor_id fetch vendor information from vendor_profiles safely
         if (orderData.vendor_id) {
           const { data: profileData } = await supabase
@@ -204,14 +222,30 @@ export default function InvoiceScreen() {
   const shopEmail = vendorProfile?.email || vendorProfile?.business_email || null;
 
   // Safe evaluation of address properties
-  const customerName = address?.name || address?.customer_name || null;
-  const customerPhone = address?.phone || address?.phone_number || null;
+  const customerName =
+    address?.recipient_name ||
+    address?.contact_name ||
+    address?.name ||
+    address?.customer_name ||
+    customerProfile?.customer_name ||
+    null;
+  const customerPhone =
+    address?.phone ||
+    address?.phone_number ||
+    customerProfile?.phone ||
+    null;
+  const customerEmail = customerProfile?.email || null;
   const addressLine1 = address?.address_line1 || address?.address || null;
   const addressLine2 = address?.address_line2 || null;
   const landmark = address?.landmark || null;
   const city = address?.city || null;
   const state = address?.state || null;
-  const pincode = address?.postal_code || address?.pincode || address?.zip_code || null;
+  const pincode =
+    address?.pin_code ||
+    address?.postal_code ||
+    address?.pincode ||
+    address?.zip_code ||
+    null;
   const customerGstin = address?.gstin || address?.gst_number || order?.customer_gstin || null;
 
   const fullAddress = [addressLine1, addressLine2, landmark, city, state, pincode].filter(Boolean).join(', ');
@@ -297,6 +331,12 @@ export default function InvoiceScreen() {
         <b>Order:</b> ${safe(order?.order_number)}<br/>
         <b>Date:</b> ${safe(formatDate(invoice?.created_at))}<br/>
         <b>Store:</b> ${safe(shopName || 'RivoCity Vendor')}</div>
+        <div class="meta"><b>Bill To</b><br/>
+        ${safe(customerName || 'Customer')}<br/>
+        ${customerPhone ? 'Phone: ' + safe(customerPhone) + '<br/>' : ''}
+        ${customerEmail ? 'Email: ' + safe(customerEmail) + '<br/>' : ''}
+        ${fullAddress ? safe(fullAddress) + '<br/>' : ''}
+        ${customerGstin ? 'GSTIN: ' + safe(customerGstin) : ''}</div>
         <table><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
         <div class="total">Amount payable: ${formatAmount(grandTotalVal)}</div>
         <div class="foot">Computer-generated invoice from Rivo City Marketplace.</div>
@@ -413,6 +453,7 @@ export default function InvoiceScreen() {
             <Text style={styles.sectionHeading}>Bill To</Text>
             {customerName && <Text style={styles.storeNameText}>{customerName}</Text>}
             {customerPhone && <Text style={styles.addressDetailText}>Phone: {customerPhone}</Text>}
+            {customerEmail && <Text style={styles.addressDetailText}>Email: {customerEmail}</Text>}
             {fullAddress ? <Text style={styles.addressDetailText}>{fullAddress}</Text> : null}
             {customerGstin && <Text style={styles.addressDetailText}>GSTIN: {customerGstin}</Text>}
           </View>
