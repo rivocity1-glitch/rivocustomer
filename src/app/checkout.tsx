@@ -1811,20 +1811,22 @@ export default function CheckoutScreen() {
                   >
                     {group.storeName}
                   </Text>
-                  <Pressable
-                    onPress={() => setSelectedVendorId(group.vendorId)}
-                    style={[
-                      styles.storeSelectButton,
-                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonActive,
-                    ]}
-                  >
-                    <Text style={[
-                      styles.storeSelectButtonText,
-                      selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonTextActive,
-                    ]}>
-                      {selectedVendorGroup?.vendorId === group.vendorId ? 'Selected' : 'Choose'}
-                    </Text>
-                  </Pressable>
+{vendorOrderGroups.length > 1 && (
+                    <Pressable
+                      onPress={() => setSelectedVendorId(group.vendorId)}
+                      style={[
+                        styles.storeSelectButton,
+                        selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonActive,
+                      ]}
+                    >
+                      <Text style={[
+                        styles.storeSelectButtonText,
+                        selectedVendorGroup?.vendorId === group.vendorId && styles.storeSelectButtonTextActive,
+                      ]}>
+                        {selectedVendorGroup?.vendorId === group.vendorId ? 'Selected' : 'Choose'}
+                      </Text>
+                    </Pressable>
+                  )}
 
                 </View>
 
@@ -2186,7 +2188,7 @@ export default function CheckoutScreen() {
                 styles.stickyButtonText
               }
             >
-              Place order for this store
+              Place Order
             </Text>
           )}
         </Pressable>
