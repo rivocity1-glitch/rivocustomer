@@ -3,6 +3,7 @@ import type { CartItem } from './cart';
 type RecommendationProduct = CartItem & {
   status?: string | null;
   category_name?: string | null;
+  brand?: string | null;
 };
 
 const GROUPS: Record<string, RegExp> = {
