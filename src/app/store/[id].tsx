@@ -14,7 +14,6 @@ import {
   Dimensions,
   FlatList,
   Image,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -1564,6 +1563,12 @@ export default function StoreScreen() {
   const [addOnSuggestions, setAddOnSuggestions] = useState<Product[]>([]);
   const [isAddOnModalVisible, setIsAddOnModalVisible] = useState(false);
 
+  useEffect(() => {
+    if (!isAddOnModalVisible) return;
+    const timeout = setTimeout(() => setIsAddOnModalVisible(false), 4500);
+    return () => clearTimeout(timeout);
+  }, [isAddOnModalVisible, addOnSuggestions]);
+
   const [
     loading,
     setLoading,
@@ -3096,85 +3101,64 @@ export default function StoreScreen() {
         </Animated.View>
       )}
 
-      <Modal
-        visible={isAddOnModalVisible}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setIsAddOnModalVisible(false)}
-      >
-        <View style={styles.addOnModalBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setIsAddOnModalVisible(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss product suggestions"
-          />
-          <View style={styles.addOnModalCard}>
-            <View style={styles.addOnModalHeader}>
-              <View style={styles.addOnIconWrap}>
-                <Ionicons name="sparkles" size={19} color="#168A4A" />
+      {isAddOnModalVisible && addOnSuggestions.length > 0 && (
+        <View style={styles.addOnToast} pointerEvents="box-none">
+          <View style={styles.addOnToastCard}>
+            <View style={styles.addOnToastAccent} />
+            <View style={styles.addOnToastContent}>
+              <View style={styles.addOnToastTopRow}>
+                <Text style={styles.addOnToastEyebrow}>GOES WELL WITH</Text>
+                <Pressable
+                  onPress={() => setIsAddOnModalVisible(false)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss suggestion"
+                >
+                  <Ionicons name="close" size={16} color="#64748B" />
+                </Pressable>
               </View>
-              <Pressable
-                onPress={() => setIsAddOnModalVisible(false)}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Close suggestions"
-                style={styles.addOnCloseButton}
-              >
-                <Ionicons name="close" size={19} color="#64748B" />
-              </Pressable>
-            </View>
-
-            <Text style={styles.addOnTitle}>Complete your purchase</Text>
-            <Text style={styles.addOnSubtitle}>
-              Goes well with your recent add. Add an extra item if you need it.
-            </Text>
-
-            <View style={styles.addOnList}>
-              {addOnSuggestions.map(suggestion => (
-                <View key={suggestion.id} style={styles.addOnProductRow}>
-                  {suggestion.image_url ? (
-                    <Image
-                      source={{ uri: suggestion.image_url }}
-                      style={styles.addOnProductImage}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <View style={[styles.addOnProductImage, styles.addOnProductFallback]}>
-                      <Ionicons name="cube-outline" size={24} color="#94A3B8" />
-                    </View>
-                  )}
-                  <View style={styles.addOnProductDetails}>
-                    <Text numberOfLines={2} style={styles.addOnProductName}>{suggestion.name}</Text>
-                    <Text style={styles.addOnProductPrice}>₹{Number(suggestion.price || 0).toFixed(0)}</Text>
+              <View style={styles.addOnToastProductRow}>
+                {addOnSuggestions[0].image_url ? (
+                  <Image
+                    source={{ uri: addOnSuggestions[0].image_url }}
+                    style={styles.addOnToastImage}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={[styles.addOnToastImage, styles.addOnToastImageFallback]}>
+                    <Ionicons name="cube-outline" size={18} color="#94A3B8" />
                   </View>
-                  <Pressable
-                    onPress={() => {
-                      addToCart(suggestion);
-                      setIsAddOnModalVisible(false);
-                    }}
-                    style={({ pressed }) => [styles.addOnAddButton, pressed && { opacity: 0.82 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add ${suggestion.name} to cart`}
-                  >
-                    <Ionicons name="add" size={17} color="#FFFFFF" />
-                    <Text style={styles.addOnAddButtonText}>ADD</Text>
-                  </Pressable>
+                )}
+                <View style={styles.addOnToastDetails}>
+                  <Text numberOfLines={1} style={styles.addOnToastName}>
+                    {addOnSuggestions[0].name}
+                  </Text>
+                  <Text style={styles.addOnToastPrice}>
+                    ₹{Number(addOnSuggestions[0].price || 0).toFixed(0)}
+                  </Text>
                 </View>
-              ))}
+                <Pressable
+                  onPress={() => {
+                    addToCart(addOnSuggestions[0]);
+                    setIsAddOnModalVisible(false);
+                  }}
+                  style={({ pressed }) => [styles.addOnToastAddButton, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${addOnSuggestions[0].name} to cart`}
+                >
+                  <Ionicons name="add" size={15} color="#FFFFFF" />
+                  <Text style={styles.addOnToastAddText}>ADD</Text>
+                </Pressable>
+              </View>
+              {addOnSuggestions.length > 1 && (
+                <Text style={styles.addOnToastMoreText}>
+                  +{addOnSuggestions.length - 1} more suggestion{addOnSuggestions.length > 2 ? 's' : ''}
+                </Text>
+              )}
             </View>
-
-            <Pressable
-              onPress={() => setIsAddOnModalVisible(false)}
-              style={({ pressed }) => [styles.addOnSkipButton, pressed && { opacity: 0.7 }]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.addOnSkipText}>No thanks, continue shopping</Text>
-            </Pressable>
           </View>
         </View>
-      </Modal>
+      )}
     </View>
   );
 }
@@ -3182,128 +3166,102 @@ export default function StoreScreen() {
 // --- STYLES ---
 const styles =
   StyleSheet.create({
-    addOnModalBackdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(15, 23, 42, 0.56)',
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: 22,
-      paddingVertical: 28,
+    addOnToast: {
+      position: 'absolute',
+      left: 12,
+      bottom: 92,
+      width: 258,
+      maxWidth: '78%',
+      zIndex: 1000,
+      elevation: 12,
     },
-    addOnModalCard: {
-      width: '100%',
-      maxWidth: 440,
+    addOnToastCard: {
+      flexDirection: 'row',
+      overflow: 'hidden',
       backgroundColor: '#FFFFFF',
-      borderRadius: 24,
-      padding: 20,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.18,
-      shadowRadius: 24,
-      elevation: 16,
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: '#E5EEE8',
+      shadowColor: '#0F172A',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.16,
+      shadowRadius: 12,
     },
-    addOnModalHeader: {
+    addOnToastAccent: {
+      width: 4,
+      backgroundColor: '#16A34A',
+    },
+    addOnToastContent: {
+      flex: 1,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    addOnToastTopRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: 14,
+      marginBottom: 5,
     },
-    addOnIconWrap: {
-      width: 40,
-      height: 40,
-      borderRadius: 14,
-      backgroundColor: '#EAF8EF',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addOnCloseButton: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: '#F1F5F9',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addOnTitle: {
-      color: '#101828',
-      fontSize: 21,
-      lineHeight: 27,
+    addOnToastEyebrow: {
+      color: '#168A4A',
+      fontSize: 9,
       fontWeight: '900',
-      letterSpacing: -0.55,
+      letterSpacing: 0.7,
     },
-    addOnSubtitle: {
-      color: '#64748B',
-      fontSize: 13,
-      lineHeight: 19,
-      marginTop: 5,
-      marginBottom: 17,
-    },
-    addOnList: { gap: 10 },
-    addOnProductRow: {
-      minHeight: 88,
+    addOnToastProductRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      padding: 10,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: '#E7EDF0',
-      backgroundColor: '#FBFDFC',
-      gap: 10,
+      gap: 7,
     },
-    addOnProductImage: {
-      width: 62,
-      height: 62,
-      borderRadius: 12,
+    addOnToastImage: {
+      width: 38,
+      height: 38,
+      borderRadius: 8,
       backgroundColor: '#FFFFFF',
       borderWidth: 1,
       borderColor: '#EEF2F4',
     },
-    addOnProductFallback: {
+    addOnToastImageFallback: {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    addOnProductDetails: { flex: 1, minWidth: 0 },
-    addOnProductName: {
+    addOnToastDetails: {
+      flex: 1,
+      minWidth: 0,
+    },
+    addOnToastName: {
       color: '#17212B',
-      fontSize: 13,
-      lineHeight: 18,
+      fontSize: 11,
+      lineHeight: 15,
       fontWeight: '700',
     },
-    addOnProductPrice: {
+    addOnToastPrice: {
       color: '#111827',
-      fontSize: 15,
+      fontSize: 12,
       fontWeight: '900',
-      marginTop: 5,
+      marginTop: 2,
     },
-    addOnAddButton: {
-      minWidth: 66,
-      height: 38,
-      paddingHorizontal: 10,
-      borderRadius: 11,
+    addOnToastAddButton: {
+      height: 30,
+      minWidth: 48,
+      paddingHorizontal: 7,
+      borderRadius: 9,
       backgroundColor: '#168A4A',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 2,
+      gap: 1,
     },
-    addOnAddButtonText: {
+    addOnToastAddText: {
       color: '#FFFFFF',
-      fontSize: 11,
+      fontSize: 9,
       fontWeight: '900',
-      letterSpacing: 0.4,
     },
-    addOnSkipButton: {
-      minHeight: 46,
-      marginTop: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 13,
-      backgroundColor: '#F1F5F3',
-    },
-    addOnSkipText: {
-      color: '#426252',
-      fontSize: 13,
-      fontWeight: '800',
+    addOnToastMoreText: {
+      color: '#64748B',
+      fontSize: 9,
+      marginTop: 5,
+      marginLeft: 45,
     },
     container: { flex: 1, backgroundColor: '#F8FAFC' },
 
