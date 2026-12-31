@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Animated,
   Modal,
   Pressable,
@@ -14,7 +15,8 @@ import {
   View,
 } from 'react-native';
 
-import { cart, CartItem, clearCart, removeVendorFromCart, subscribeCart } from '../lib/cart';
+import { addToCart, cart, CartItem, clearCart, removeVendorFromCart, subscribeCart } from '../lib/cart';
+import { getCartRecommendations } from '../lib/recommendations';
 import { supabase } from '../lib/supabase';
 import { calculateBilling, DeliveryConfig } from '../utils/billing';
 import { calculateDistance } from '../utils/distance';
@@ -91,6 +93,8 @@ export default function CheckoutScreen() {
   >(null);
   const [cartItems, setCartItems] = useState<CartItem[]>(cart.map(item => ({ ...item })));
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
+  const [recommendationProducts, setRecommendationProducts] = useState<any[]>([]);
+  const [showFinalReminder, setShowFinalReminder] = useState(false);
   const placeOrderLockRef = useRef(false);
 
   useEffect(() => subscribeCart(() => {
@@ -236,6 +240,41 @@ export default function CheckoutScreen() {
   const selectedVendorGroup = vendorOrderGroups.find(
     group => group.vendorId === selectedVendorId
   ) ?? vendorOrderGroups[0] ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFinalReminderProducts() {
+      const vendorId = selectedVendorGroup?.vendorId;
+      if (!vendorId) {
+        setRecommendationProducts([]);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('products')
+        .select('id,name,brand,description,price,mrp,image_url,stock,status,vendor_id,category_id')
+        .eq('vendor_id', vendorId)
+        .eq('status', 'active')
+        .gt('stock', 0)
+        .order('name', { ascending: true })
+        .limit(300);
+      if (cancelled) return;
+      if (error) {
+        console.warn('Final checkout suggestions could not be loaded:', error.message);
+        setRecommendationProducts([]);
+      } else {
+        setRecommendationProducts(data || []);
+      }
+    }
+    loadFinalReminderProducts();
+    return () => { cancelled = true; };
+  }, [selectedVendorGroup?.vendorId]);
+
+  const finalReminderRecommendations = useMemo(
+    () => selectedVendorGroup
+      ? getCartRecommendations(selectedVendorGroup.items as any[], recommendationProducts, 6)
+      : [],
+    [selectedVendorGroup, recommendationProducts]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -750,6 +789,24 @@ export default function CheckoutScreen() {
     }
 
     setShowAddressForm(false);
+  }
+
+  function handlePlaceOrderPress() {
+    if (isPlacingOrder || placeOrderLockRef.current) return;
+    if (finalReminderRecommendations.length > 0) {
+      setShowFinalReminder(true);
+      return;
+    }
+    placeOrder();
+  }
+
+  function addFinalReminderProduct(product: any) {
+    const added = addToCart(product);
+    if (!added) {
+      Alert.alert('Unable to add item', 'This product may have reached its stock limit.');
+      return;
+    }
+    setCartItems(cart.map(item => ({ ...item })));
   }
 
   /*
@@ -2092,7 +2149,7 @@ export default function CheckoutScreen() {
 
         <Pressable
           onPress={
-            placeOrder
+            handlePlaceOrderPress
           }
           disabled={
             !address ||
@@ -2134,6 +2191,55 @@ export default function CheckoutScreen() {
           )}
         </Pressable>
       </View>
+
+      {/* FINAL CHECKOUT REMINDER */}
+      <Modal
+        visible={showFinalReminder}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowFinalReminder(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.58)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 22, padding: 18, maxHeight: '82%' }}>
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+              <Ionicons name="basket-outline" size={23} color="#15803D" />
+            </View>
+            <Text style={{ color: '#0F172A', fontSize: 20, fontWeight: '900' }}>Forgot anything?</Text>
+            <Text style={{ color: '#64748B', fontSize: 13, lineHeight: 19, marginTop: 5, marginBottom: 14 }}>
+              Before you place your order from {selectedVendorGroup?.storeName || 'this store'}, take one last look at these useful items.
+            </Text>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+              {finalReminderRecommendations.map((product: any) => (
+                <View key={product.id} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, padding: 9, gap: 10 }}>
+                  {product.image_url ? (
+                    <Image source={{ uri: product.image_url }} style={{ width: 58, height: 58, borderRadius: 10, backgroundColor: '#F8FAFC' }} resizeMode="contain" />
+                  ) : (
+                    <View style={{ width: 58, height: 58, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="cube-outline" size={22} color="#94A3B8" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={2} style={{ color: '#0F172A', fontSize: 13, fontWeight: '800' }}>{product.name}</Text>
+                    <Text style={{ color: '#16A34A', fontSize: 14, fontWeight: '900', marginTop: 3 }}>₹{Number(product.price || 0).toFixed(2)}</Text>
+                  </View>
+                  <Pressable onPress={() => addFinalReminderProduct(product)} style={{ backgroundColor: '#16A34A', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '900' }}>+ Add</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+            <Pressable
+              onPress={() => { setShowFinalReminder(false); placeOrder(); }}
+              style={{ backgroundColor: '#16A34A', borderRadius: 13, paddingVertical: 14, alignItems: 'center', marginTop: 10 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>No thanks, place my order</Text>
+            </Pressable>
+            <Pressable onPress={() => setShowFinalReminder(false)} style={{ paddingVertical: 11, alignItems: 'center' }}>
+              <Text style={{ color: '#64748B', fontSize: 13, fontWeight: '700' }}>Review checkout</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* SUCCESS MODAL */}
       <Modal
