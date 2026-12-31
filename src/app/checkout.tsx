@@ -57,6 +57,7 @@ interface CreatedVendorOrderSummary {
   orderNumber: string;
   storeName: string;
   totalAmount: number;
+  savingsAmount: number;
   otp: string;
 }
 
@@ -1111,6 +1112,18 @@ export default function CheckoutScreen() {
           orderNumber: String(order.order_number),
           storeName: String(order.store_name || 'Partner Store'),
           totalAmount: Number(order.total_amount || 0),
+          savingsAmount: Number(
+            orderGroup.items.reduce((sum, item) => {
+              const mrp = Number(item.mrp || 0);
+              const sellingPrice = Number(item.price || 0);
+              const unit = String(item.quantity_unit || '').toLowerCase();
+              const conversion = unit === 'gm' || unit === 'ml' ? 0.001 : 1;
+              const quantity = item.allow_loose_quantity
+                ? Number(item.quantity || 0) * conversion
+                : Number(item.quantity || 0);
+              return sum + Math.max(0, mrp - sellingPrice) * quantity;
+            }, 0).toFixed(2)
+          ),
           otp: String(order.otp || ''),
         }));
 
@@ -2313,6 +2326,15 @@ export default function CheckoutScreen() {
                       </Text>
                     </View>
 
+                    {order.savingsAmount > 0 && (
+                      <View style={styles.savingsMessageCard}>
+                        <Ionicons name="pricetag" size={17} color="#168A4A" />
+                        <Text style={styles.savingsMessageText}>
+                          You saved ₹{order.savingsAmount.toFixed(2)} on this order!
+                        </Text>
+                      </View>
+                    )}
+
                     <View
                       style={
                         styles.metaItemSeparator
@@ -3138,6 +3160,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#22CC71',
     fontWeight: '800',
+  },
+
+  savingsMessageCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#EAF8EF',
+    borderWidth: 1,
+    borderColor: '#B7E4C7',
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    marginTop: 10,
+  },
+
+  savingsMessageText: {
+    color: '#168A4A',
+    fontSize: 13,
+    fontWeight: '800',
+    marginLeft: 7,
+    textAlign: 'center',
   },
 
   metaItemSeparator: {
