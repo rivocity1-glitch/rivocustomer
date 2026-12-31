@@ -124,8 +124,6 @@ export function subscribeCart(listener: () => void) {
 export function addToCart(product: any) {
   if (!product || !product.id) return false;
 
-  const productVendorId = String(product.vendor_id || '');
-
   const cartKey = String(product.cart_key || product.id);
   const existingItem = cart.find((item) => String(item.cart_key || item.id) === cartKey);
 
