@@ -10,10 +10,12 @@ import {
   StyleSheet,
   Text,
   View,
+  ScrollView,
 } from 'react-native';
 
 import {
   cart,
+  addToCart,
   decreaseQuantity,
   increaseQuantity,
   removeFromCart,
@@ -22,12 +24,14 @@ import {
 import { supabase } from '../../lib/supabase';
 import { calculateBilling, DeliveryConfig } from '../../utils/billing';
 import { calculateDistance } from '../../utils/distance';
+import { getCartRecommendations } from '../../lib/recommendations';
 
 export default function CartScreen() {
   const [cartItems, setCartItems] = useState(
     cart.map(item => ({ ...item }))
   );
   const [loading, setLoading] = useState(true);
+  const [recommendationProducts, setRecommendationProducts] = useState<any[]>([]);
 
   const [vendorLocation, setVendorLocation] = useState<{
     latitude: number;
@@ -55,6 +59,52 @@ export default function CartScreen() {
       cart.map(item => ({ ...item }))
     );
   }
+
+  // Load recommendation candidates only from the current cart vendor.
+  useEffect(() => {
+    let cancelled = false;
+    async function loadRecommendations() {
+      const vendorId = cartItems[0]?.vendor_id;
+      if (!vendorId) {
+        setRecommendationProducts([]);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('products')
+        .select('id,name,brand,description,price,mrp,image_url,stock,status,vendor_id,category_id')
+        .eq('vendor_id', vendorId)
+        .eq('status', 'active')
+        .gt('stock', 0)
+        .order('name', { ascending: true })
+        .limit(300);
+      if (cancelled) return;
+      if (error) {
+        console.warn('Cart recommendations could not be loaded:', error.message);
+        setRecommendationProducts([]);
+      } else {
+        setRecommendationProducts(data || []);
+      }
+    }
+    loadRecommendations();
+    return () => { cancelled = true; };
+  }, [cartItems[0]?.vendor_id]);
+
+  const cartRecommendations = useMemo(
+    () => getCartRecommendations(cartItems as any[], recommendationProducts, 6),
+    [cartItems, recommendationProducts]
+  );
+
+  const cartSavings = useMemo(
+    () => cartItems.reduce((total, item) => {
+      const mrp = Number(item.mrp || item.price);
+      const price = Number(item.price || 0);
+      const multiplier = item.allow_loose_quantity
+        ? item.quantity * (['gm', 'ml'].includes(String(item.quantity_unit || '').toLowerCase()) ? 0.001 : 1)
+        : item.quantity;
+      return total + Math.max(0, mrp - price) * multiplier;
+    }, 0),
+    [cartItems]
+  );
 
   // Calculate vendor → customer distance.
   const distance = useMemo(() => {
@@ -727,6 +777,32 @@ export default function CartScreen() {
                 marginTop: 8,
               }}
             >
+              {cartRecommendations.length > 0 && (
+                <View style={{ gap: 10, marginTop: 2 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '900', color: '#0D0D0D' }}>Complete your cart</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>From this store</Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 4 }}>
+                    {cartRecommendations.map((suggestion: any) => (
+                      <View key={suggestion.id} style={{ width: 142, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF' }}>
+                        {suggestion.image_url ? (
+                          <Image source={{ uri: suggestion.image_url }} style={{ width: '100%', height: 76, borderRadius: 9 }} resizeMode="contain" />
+                        ) : (
+                          <View style={{ height: 76, borderRadius: 9, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
+                            <Text style={{ fontSize: 24 }}>📦</Text>
+                          </View>
+                        )}
+                        <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: '700', color: '#0D0D0D', marginTop: 7, minHeight: 32 }}>{suggestion.name}</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '900', color: '#16A34A', marginTop: 4 }}>₹{Number(suggestion.price || 0).toFixed(0)}</Text>
+                        <Pressable onPress={() => { addToCart(suggestion); refresh(); }} style={{ marginTop: 8, paddingVertical: 8, borderRadius: 9, backgroundColor: '#16A34A', alignItems: 'center' }}>
+                          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>+ Add</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
               {/* BILL SUMMARY */}
               <View style={styles.billContainer}>
                 <View
@@ -837,6 +913,13 @@ export default function CartScreen() {
                 <View
                   style={styles.thickDivider}
                 />
+
+                {cartSavings > 0 && (
+                  <View style={styles.billRow}>
+                    <Text style={[styles.billLabel, { color: '#16A34A', fontWeight: '800' }]}>You save on this cart</Text>
+                    <Text style={[styles.billValue, { color: '#16A34A', fontWeight: '900' }]}>₹{cartSavings.toFixed(0)}</Text>
+                  </View>
+                )}
 
                 {/* GRAND TOTAL */}
                 <View
