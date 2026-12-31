@@ -798,6 +798,8 @@ export default function CheckoutScreen() {
     placeOrderLockRef.current = true;
     try {
       setIsPlacingOrder(true);
+      const orderGroup = selectedVendorGroup;
+      if (!orderGroup) throw new Error('Please select a store to place an order.');
 
       /*
        * AUTH
@@ -865,13 +867,10 @@ export default function CheckoutScreen() {
         return;
       }
 
-      const outOfRangeGroups = vendorOrderGroups.filter(group => group.isOutOfRange);
-      const unknownDistanceGroups = vendorOrderGroups.filter(group => group.distanceKm == null);
+      const outOfRangeGroups = orderGroup.isOutOfRange ? [orderGroup] : [];
+      const unknownDistanceGroups = orderGroup.distanceKm == null ? [orderGroup] : [];
       if (outOfRangeGroups.length > 0 || unknownDistanceGroups.length > 0) {
-        const affectedStores = [
-          ...outOfRangeGroups.map(group => group.storeName),
-          ...unknownDistanceGroups.map(group => group.storeName),
-        ];
+        const affectedStores = [orderGroup.storeName];
         Alert.alert(
           'Delivery unavailable',
           affectedStores.length
@@ -888,7 +887,7 @@ export default function CheckoutScreen() {
        * variant label and price are retained in the existing order item fields.
        */
       const selectedVariantIds = Array.from(new Set(
-        cartItems.map(item => item.variant_id).filter((value): value is string => !!value)
+        orderGroup.items.map(item => item.variant_id).filter((value): value is string => !!value)
       ));
       if (selectedVariantIds.length > 0) {
         const { data: currentVariants, error: variantStockError } = await supabase
@@ -899,7 +898,7 @@ export default function CheckoutScreen() {
           throw new Error('Could not verify variant availability. Please try again.');
         }
         const variantById = new Map((currentVariants || []).map((variant: any) => [variant.id, variant]));
-        const unavailable = cartItems.find(item => {
+        const unavailable = orderGroup.items.find(item => {
           if (!item.variant_id) return false;
           const variant: any = variantById.get(item.variant_id);
           return !variant || variant.status !== 'active' || Number(variant.stock || 0) < Number(item.quantity || 0);
@@ -921,7 +920,7 @@ export default function CheckoutScreen() {
        * checkout does not double-deduct inventory.
        */
       const standardProductIds = Array.from(new Set(
-        cartItems
+        orderGroup.items
           .filter(item => !item.variant_id && !item.allow_loose_quantity)
           .map(item => item.id)
       ));
@@ -940,7 +939,7 @@ export default function CheckoutScreen() {
           (currentProducts || []).map((product: any) => [String(product.id), product])
         );
 
-        const unavailableProduct = cartItems.find(item => {
+        const unavailableProduct = orderGroup.items.find(item => {
           if (item.variant_id || item.allow_loose_quantity) return false;
           const current: any = productById.get(String(item.id));
           return !current ||
@@ -960,7 +959,7 @@ export default function CheckoutScreen() {
       /*
        * VALIDATE THAT EVERY ITEM HAS A VENDOR
        */
-      const itemsWithoutVendor = cartItems.filter(
+      const itemsWithoutVendor = orderGroup.items.filter(
         item => !item.vendor_id
       );
 
@@ -1052,7 +1051,7 @@ export default function CheckoutScreen() {
        * database transaction. A failure in any vendor group rolls back all
        * groups instead of leaving a partially completed checkout.
        */
-      const orderPayloads = vendorOrderGroups
+      const orderPayloads = [orderGroup]
         .filter(group => group.items.length > 0)
         .map(group => {
           if (!group.vendorId) {
@@ -1168,7 +1167,7 @@ export default function CheckoutScreen() {
        * ONLY CLEAR CART AFTER ALL
        * ORDERS + ITEMS + PAYMENTS SUCCEED.
        */
-      clearCart();
+      removeVendorFromCart(orderGroup.vendorId);
 
       setCreatedOrders(
         createdOrderSummaries
