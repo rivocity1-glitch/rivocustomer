@@ -2008,7 +2008,7 @@ export default function StoreScreen() {
     const prodPromise =
       supabase
         .from('products')
-        .select('id, name, description, price, mrp, image_url, hide_shared_image, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
+        .select('id, name, brand, description, price, mrp, image_url, hide_shared_image, universal_product_id, category_id, status, stock, vendor_id, weight, pack_size, product_variant, packaging_type, gst_rate, gst_slab, is_exclusive, allow_loose_quantity, loose_min_quantity, loose_max_quantity, loose_step_quantity, loose_unit')
         .eq('vendor_id', vendorId)
         .eq('status', 'active')
         .gt('stock', 0)
@@ -2289,7 +2289,7 @@ export default function StoreScreen() {
 
   const filteredProducts =
     useMemo(() => {
-      const query = searchQuery.trim().toLowerCase();
+      const queryTokens = searchQuery.trim().toLowerCase().split(/\\s+/).filter(Boolean);
       return products.filter((p) => {
         const searchable = [
           p.name,
@@ -2299,7 +2299,9 @@ export default function StoreScreen() {
           p.weight,
           p.packaging_type
         ].filter(Boolean).join(' ').toLowerCase();
-        const matchesSearch = !query || searchable.includes(query);
+        // Match each search term independently so brand, size and product-name
+        // words can be entered in any order without widening beyond this store.
+        const matchesSearch = queryTokens.length === 0 || queryTokens.every(token => searchable.includes(token));
         const matchesCategory = selectedCategory
           ? p.category_id === selectedCategory
           : true;
