@@ -12,6 +12,7 @@ import {
   View,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   cart,
@@ -27,6 +28,8 @@ import { calculateDistance } from '../../utils/distance';
 import { getCartRecommendations } from '../../lib/recommendations';
 
 export default function CartScreen() {
+  const insets = useSafeAreaInsets();
+  const bottomSafeSpace = Math.max(insets.bottom, 12);
   const [cartItems, setCartItems] = useState(
     cart.map(item => ({ ...item }))
   );
@@ -609,7 +612,7 @@ export default function CartScreen() {
         <FlatList
           data={cartItems}
           keyExtractor={item => String(item.cart_key || item.id)}
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={[styles.listContainer, { paddingBottom: 124 + bottomSafeSpace }]}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
             <View style={styles.cartCard}>
@@ -865,7 +868,7 @@ export default function CartScreen() {
       </View>
 
       {/* STICKY CHECKOUT FOOTER */}
-      <View style={styles.stickyFooter}>
+      <View style={[styles.stickyFooter, { paddingBottom: bottomSafeSpace }]}>
         <Pressable
           onPress={() => router.push('/checkout')}
           style={({ pressed }) => [
@@ -1163,15 +1166,17 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
 
-  stickyFooter: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#EEF2F4', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, elevation: 14 },
+  stickyFooter: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#EEF2F4', paddingHorizontal: 16, paddingTop: 12, elevation: 14 },
 
-  checkoutButton: { backgroundColor: '#16A34A', borderRadius: 16, minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, shadowColor: '#16A34A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 8, elevation: 4 },
+  checkoutButton: { backgroundColor: '#16A34A', borderRadius: 16, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 10, shadowColor: '#16A34A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 8, elevation: 4 },
 
   checkoutTextContainer: {
+    width: '100%',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
   },
 
   checkoutPrice: {
@@ -1191,6 +1196,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '800',
     fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 
   emptyContainer: {
